@@ -1,0 +1,78 @@
+extends RefCounted
+const CELL=42.
+const EDGE=88.
+const HALF=6.7
+var groups={}
+var cube=BoxMesh.new()
+var rng=RandomNumberGenerator.new()
+func street(p):
+	return absf(p.x)<=EDGE and absf(p.z)<=EDGE and (absf(p.x-snappedf(p.x,CELL))<=HALF or absf(p.z-snappedf(p.z,CELL))<=HALF)
+func slide(p,delta):
+	var q=p+Vector3(delta.x,0,0)
+	if street(q): p=q
+	q=p+Vector3(0,0,delta.z)
+	return q if street(q) else p
+func clear(a,b):
+	var steps=maxi(1,ceili(a.distance_to(b)/1.4))
+	for i in range(1,steps+1):
+		if not street(a.lerp(b,float(i)/steps)): return false
+	return true
+func corners(p):
+	var c=Vector3(snappedf(p.x,CELL),0,snappedf(p.z,CELL)); var result=[c]
+	for axis in [Vector3.RIGHT,Vector3.BACK]:
+		var d=(p-c).dot(axis)
+		if absf(d)>.15:
+			var n=c+axis*signf(d)*CELL
+			if street(n) and clear(p,n): result.append(n)
+	return result
+func waypoint(p,target):
+	if clear(p,target): return target
+	var best=1e9; var next=p
+	for a in corners(p):
+		for b in corners(target):
+			var score=p.distance_to(a)+absf(a.x-b.x)+absf(a.z-b.z)+b.distance_to(target)
+			if score>=best: continue
+			best=score; next=a
+			if p.distance_to(a)<1.0:
+				if absf(b.x-a.x)>1.: next=a+Vector3.RIGHT*signf(b.x-a.x)*CELL
+				elif absf(b.z-a.z)>1.: next=a+Vector3.BACK*signf(b.z-a.z)*CELL
+				else: next=target
+	return next
+func block(p,size,material):
+	# Batch per city block and material so whole distant blocks can be culled together.
+	var key=Vector2i(roundi(p.x/CELL),roundi(p.z/CELL)); var bucket=groups.get_or_add(key,{})
+	bucket.get_or_add(material,[]).append(Transform3D(Basis.from_scale(size),p))
+func build(game,asphalt):
+	rng.seed=893; cube.size=Vector3.ONE
+	game.box(game,Vector3(0,-.16,0),Vector3(226,.3,226),asphalt)
+	var stone=game.mat("stone",Color("454d52"),.25,.58); var dark=game.mat("panes",Color("344859"),.45,.33); var steel=game.mat("iron",Color("344354"),.7,.31)
+	var neon=[game.mat("amber",Color("f3ac79"),0,.5,1.2),game.mat("blue",Color("8ddbd7"),0,.5,1.3),game.mat("red",Color("ec6660"),0,.5,1.2)]
+	for x in range(-3,3):
+		for z in range(-3,3):
+			var c=Vector3((x+.5)*CELL,0,(z+.5)*CELL); block(c,Vector3(28,.28,28),stone)
+			for dx in [-1,1]:
+				for dz in [-1,1]:
+					var p=c+Vector3(dx*6.7,0,dz*6.7); var h=rng.randi_range(3,8)*2.8; var col=neon[posmod(x+2*z,3)]
+					block(p+Vector3.UP*h*.5,Vector3(12.7,h,12.7),stone)
+					for level in range(1,int(h/2.8)):
+						for offset in [-3.8,0,3.8]:
+							block(p+Vector3(dx*6.39,level*2.8,offset),Vector3(.12,1.12,2.4),col if rng.randf()<.19 else dark)
+							block(p+Vector3(offset,level*2.8,dz*6.39),Vector3(2.4,1.12,.12),col if rng.randf()<.19 else dark)
+					block(p+Vector3(dx*6.4,2.55,0),Vector3(.85,.23,8),steel); block(p+Vector3(0,2.66,dz*6.43),Vector3(7,.24,.2),col)
+					block(p+Vector3(1,h+.64,-2),Vector3(3.2,1.28,2.4),steel)
+	for x in range(-2,3):
+		for z in range(-2,3):
+			var p=Vector3(x*CELL,0,z*CELL); var col=neon[posmod(x+2*z,3)]
+			block(p+Vector3(6.95,2.5,7.1),Vector3(.18,5,.18),steel); block(p+Vector3(6.2,5,7.1),Vector3(1.65,.17,.38),col)
+			for s in [-1,1]:
+				for k in range(-2,3): block(p+Vector3(k*1.48,.007,s*8.4),Vector3(.7,.016,2.2),stone)
+			if (x+z)%2==0:
+				var l=OmniLight3D.new(); l.position=p+Vector3(6,4.65,7.1); l.light_color=col.albedo_color; l.light_energy=1.4; l.omni_range=9; game.add_child(l); game.lamps.append(l)
+			if x in [-2,2]: block(p+Vector3(sign(x)*5.1,.65,0),Vector3(.8,1.3,13.8),stone)
+			if z in [-2,2]: block(p+Vector3(0,.65,sign(z)*5.1),Vector3(13.8,1.3,.8),stone)
+	for bucket in groups.values():
+		for material in bucket:
+			var arr=bucket[material]; var mm=MultiMesh.new(); mm.transform_format=MultiMesh.TRANSFORM_3D; mm.mesh=cube; mm.instance_count=arr.size()
+			for i in arr.size(): mm.set_instance_transform(i,arr[i])
+			var node=MultiMeshInstance3D.new(); node.multimesh=mm; node.material_override=material; node.visibility_range_end=86; game.add_child(node)
+	groups.clear()

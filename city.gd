@@ -77,6 +77,9 @@ func flesh(parent,pos,size,color):
 	obj.scale=size
 	return obj
 
+var district=preload("res://district.gd").new()
+var anatomy=preload("res://infected.gd").new()
+
 func _ready():
 	rng.seed=372
 	read_save()
@@ -108,42 +111,12 @@ func _ready():
 	asphalt.shader=preload("res://road.gdshader")
 	asphalt.set_shader_parameter("surface_tex",load("res://assets/textures/asphalt_albedo.png"))
 	asphalt.set_shader_parameter("surface_normal",load("res://assets/textures/asphalt_normal.png"))
-	box(self,Vector3(0,-.16,0),Vector3(85,.3,126),asphalt)
-	var concrete=mat("stone",Color("454d52"),.25,.58)
-	var curb=mat("curb",Color("62676a"),.05,.88)
-	var iron=mat("iron",Color("344354"),.7,.31)
-	var warm=mat("warm",Color("ff995f"),.1,.3,2.3)
-	var ice=mat("ice",Color("7dddff"),.1,.2,2.4)
-	var glass=mat("glass",Color("384851"),.64,.23)
-	for side in [-1,1]:
-		box(self,Vector3(side*10,.09,0),Vector3(6,.18,115),concrete)
-		for k in range(-18,19):
-			box(self,Vector3(side*6.98,.22,k*3.1),Vector3(.55,.16,2.8),curb)
-		for j in range(-4,5):
-			var z=j*12.0
-			var height=rng.randf_range(9,23)
-			box(self,Vector3(side*13,height/2,z),Vector3(7,height,11.8),mat("fac"+str(j),Color.from_hsv(.59,.14,rng.randf_range(.24,.48))))
-			for floor_id in range(1,int(height/3)):
-				box(self,Vector3(side*9.45,floor_id*3-.7,z),Vector3(.27,.19,11.7),concrete)
-				for col in [-1,0,1]:
-					var pane=glass if rng.randf()>.24 else (warm if side<0 else ice)
-					box(self,Vector3(side*9.46,floor_id*3,z+3.2*col),Vector3(.16,1.1,2.15),pane)
-			box(self,Vector3(side*8.8,3.3,z),Vector3(1.5,.22,7.5),iron)
-			box(self,Vector3(side*8.05,3.28,z),Vector3(.07,.11,7.4),ice if side>0 else warm)
-			box(self,Vector3(side*6.85,2.4,z),Vector3(.13,4.8,.13),iron)
-			box(self,Vector3(side*6.28,4.8,z),Vector3(1.3,.12,.38),warm if side<0 else ice)
-			if j%4==0:
-				var lamp=OmniLight3D.new()
-				lamp.light_color=Color("ff9455") if side<0 else Color("76dbff")
-				lamp.light_energy=1.1
-				lamp.omni_range=7
-				lamp.position=Vector3(side*5.9,4.4,z)
-				add_child(lamp)
-				lamps.append(lamp)
-	for edge in [-1,1]:
-		for k in range(-2,3):
-			box(self,Vector3(k*3.3,.8,edge*44),Vector3(3,1.6,1.4),concrete)
-			box(self,Vector3(k*3.3,1.2,edge*44-edge*.72),Vector3(2.9,.14,.08),warm)
+	district.build(self,asphalt)
+	var concrete=mats.stone
+	var iron=mats.iron
+	var glass=mats.panes
+	var warm=mats.amber
+	var ice=mats.blue
 	add_child(cam)
 	cam.fov=74
 	cam.add_child(gun)
@@ -313,7 +286,20 @@ func spawn():
 	var boss=stage%5==0 and remaining==1
 	var n=Node3D.new()
 	add_child(n)
-	var z=clampf(player.z+(rng.randf_range(11,19) if player.z<0 else -rng.randf_range(11,19)),-41,41)
+	var p=Vector3(player.x,0,player.z)
+	for i in 48:
+		var q=p+Vector3.FORWARD.rotated(Vector3.UP,rng.randf()*TAU)*rng.randf_range(12,24)
+		if district.street(q): n.position=q; break
+	if n.position==Vector3.ZERO: n.position=district.corners(p)[0]
+	var body=Node3D.new(); n.add_child(body)
+	var e=anatomy.build(body,rng.randf()<.42)
+	if boss: n.scale=Vector3.ONE*1.4
+	var life=3+mini(stage/4,8)+(18 if boss else 0)
+	e.merge({"node":n,"body":body,"hp":life,"boss":boss,"phase":rng.randf()*6,"stun":0.,"dead":false,"death":0.,"route":0.,"goal":p})
+	enemies.append(e); remaining-=1
+
+func _obsolete_model(n,boss):
+	var z=clampf(player.z+12.,-41,41)
 	n.position=Vector3(rng.randf_range(-5.8,5.8),0,z)
 	var female=rng.randf()<.42
 	var mustache=rng.randf()<.32
@@ -395,12 +381,13 @@ func shoot():
 	var best_d=1000.
 	var headshot=false
 	for e in enemies:
+		if e.dead or not district.clear(player,e.node.position): continue
 		for head in [true,false]:
-			var pos=e.node.position+Vector3.UP*(1.82 if head else 1.12)*e.node.scale.y
+			var pos=e.node.position+Vector3.UP*(1.65 if head else 1.23)*e.node.scale.y
 			var offset=pos-cam.global_position
 			var forward=-cam.global_basis.z
 			var dist=offset.dot(forward)
-			var radius=(.26 if head else .5)*e.node.scale.x
+			var radius=(.15 if head else .32)*e.node.scale.x
 			if dist>0 and dist<best_d and (not melee or dist<2.2) and (offset-forward*dist).length()<radius:
 				best=e; best_d=dist; headshot=head
 	if best!=null:
@@ -456,8 +443,7 @@ func _process(dt):
 	yaw+=(int(Input.is_key_pressed(KEY_LEFT))-int(Input.is_key_pressed(KEY_RIGHT)))*dt*2.2
 	pitch=clampf(pitch+(int(Input.is_key_pressed(KEY_UP))-int(Input.is_key_pressed(KEY_DOWN)))*dt*1.5,-1.2,1.2)
 	axis=axis.limit_length(1.)
-	player+=Vector3(axis.x,0,axis.y).rotated(Vector3.UP,yaw)*dt*4
-	player.x=clampf(player.x,-6.2,6.2); player.z=clampf(player.z,-42,42)
+	player=district.slide(player,Vector3(axis.x,0,axis.y).rotated(Vector3.UP,yaw)*dt*4)
 	cam.position=player+Vector3.UP*sin(clock*11)*.035*axis.length()
 	cam.rotation=Vector3(pitch,yaw,0)
 	gun.position.z=lerpf(gun.position.z,-.46,minf(dt*13,1))
@@ -467,7 +453,7 @@ func _process(dt):
 	if cd<=0 and (fire_id!=-1 or Input.is_key_pressed(KEY_SPACE)): shoot()
 	for e in enemies:
 		var n=e.node
-		if not e.dead and n.position.distance_to(player)>48: continue
+		if not e.dead and n.position.distance_to(player)>48: e.route=minf(e.route,.55)
 		if e.dead:
 			e.death+=dt
 			e.body.rotation.x=lerpf(e.body.rotation.x,1.48,minf(dt*3.4,1.0))
@@ -475,23 +461,30 @@ func _process(dt):
 			if e.death>12.0: n.queue_free(); enemies.erase(e); corpses.erase(n)
 			continue
 		var d=Vector3(player.x,0,player.z)-n.position
-		n.rotation.y=atan2(d.x,d.z)
+		e.route-=dt
+		if e.route<=0:
+			e.goal=district.waypoint(n.position,Vector3(player.x,0,player.z)); e.route=.42
+		var travel=(e.goal-n.position).normalized()
+		n.rotation.y=atan2(travel.x,travel.z)
 		e.stun-=dt
-		if d.length()>1.15 and e.stun<=0: n.position+=d.normalized()*dt*(1.28+minf(stage*.07,.8))
+		if d.length()>1.15 and e.stun<=0: n.position=district.slide(n.position,travel*dt*(1.28+minf(stage*.07,.8)))
 		elif d.length()<1.5 and pain<=0: hp-=20 if e.boss else 9; pain=.8
 		var a=sin(clock*6+e.phase)
-		e.legs[0].rotation.x=a*.43; e.legs[1].rotation.x=-a*.43
-		e.arms[0].rotation.x=-.28-a*.26; e.arms[1].rotation.x=-.55+a*.2
-		e.hands[0].rotation.x=-.12+a*.08; e.hands[1].rotation.x=-.12-a*.08
-		e.body.position.y=absf(a)*.048
-		e.body.rotation.z=.065*a+.24*maxf(0,e.stun)
-		if e.stun>0: e.node.scale=Vector3.ONE* (1.0+sin(clock*55.)*.025)
+		for i in 2:
+			var phase=a if i==0 else -a
+			e.legs[i].rotation.x=phase*.40
+			e.knees[i].rotation.x=.07+.51*maxf(phase,0.)
+			e.arms[i].rotation.x=-.22-phase*.27
+			e.elbows[i].rotation.x=-.29-.21*maxf(-phase,0.)
+		e.head.rotation.z=.035*a; e.head.rotation.x=.09+.035*cos(clock*6+e.phase)
+		e.body.position.y=.022*absf(a)
+		e.body.rotation.z=.028*a+.24*maxf(0,e.stun)
 	var basis=Basis(Vector3.FORWARD,.12)
 	rain.position=Vector3(player.x,0,player.z)
 	for i in drops.size():
 		var p:Vector3=drops[i]; p.y=fposmod(p.y-dt*11,10.); drops[i]=p
 		rain.multimesh.set_instance_transform(i,Transform3D(basis,p))
-	for l in lamps: l.visible=absf(l.position.z-player.z)<21
+	for l in lamps: l.visible=l.position.distance_squared_to(player)<520
 	_update_blood(dt)
 	gun.rotation.x=sin(clock*18.0)*.012+hit_flash
 	hit_flash=lerpf(hit_flash,0.0,dt*8.0)
