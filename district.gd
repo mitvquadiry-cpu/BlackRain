@@ -47,13 +47,28 @@ func build(game,asphalt):
 	game.box(game,Vector3(0,-.16,0),Vector3(226,.3,226),asphalt)
 	var stone=game.mat("stone",Color("454d52"),.25,.58); var dark=game.mat("panes",Color("344859"),.45,.33); var steel=game.mat("iron",Color("344354"),.7,.31)
 	var neon=[game.mat("amber",Color("f3ac79"),0,.5,1.2),game.mat("blue",Color("8ddbd7"),0,.5,1.3),game.mat("red",Color("ec6660"),0,.5,1.2)]
+	var brick=game.mat("brickwork",Color("78544a")); var tile=game.mat("market",Color("85765b")); var rust=game.mat("siding",Color("626f68"))
 	for x in range(-3,3):
 		for z in range(-3,3):
 			var c=Vector3((x+.5)*CELL,0,(z+.5)*CELL); block(c,Vector3(28,.28,28),stone)
+			if x>=0 and z<0: # Freight yards: single low warehouse, shutters and stacks of containers.
+				block(c+Vector3(-3,2.7,0),Vector3(19,5.4,26),rust)
+				for k in [-8,0,8]:
+					block(c+Vector3(6.56,1.8,k),Vector3(.16,3.5,5),steel)
+					block(c+Vector3(10,1.3,k),Vector3(3.5,2.6,6),brick if k==0 else dark)
+				block(c+Vector3(-8,6.1,3),Vector3(1,8,1),steel); continue
+			if x<0 and z>=0: # Covered market around an open court.
+				for i in [-9,0,9]:
+					for j in [-8,8]:
+						var stall=c+Vector3(i,0,j); block(stall+Vector3.UP*1.1,Vector3(5,2.2,6),tile)
+						block(stall+Vector3.UP*3.1,Vector3(7,.35,8),brick if i==0 else rust)
+						for side in [-1,1]: block(stall+Vector3(side*2.8,1.55,0),Vector3(.18,3.1,.2),steel)
+				continue
 			for dx in [-1,1]:
 				for dz in [-1,1]:
 					var p=c+Vector3(dx*6.7,0,dz*6.7); var h=rng.randi_range(3,8)*2.8; var col=neon[posmod(x+2*z,3)]
-					block(p+Vector3.UP*h*.5,Vector3(12.7,h,12.7),stone)
+					if x<0: h=rng.randi_range(2,4)*2.8
+					block(p+Vector3.UP*h*.5,Vector3(12.7,h,12.7),brick if x<0 else stone)
 					for level in range(1,int(h/2.8)):
 						for offset in [-3.8,0,3.8]:
 							block(p+Vector3(dx*6.39,level*2.8,offset),Vector3(.12,1.12,2.4),col if rng.randf()<.19 else dark)

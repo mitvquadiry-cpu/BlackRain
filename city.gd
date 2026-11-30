@@ -465,20 +465,23 @@ func _process(dt):
 		if e.route<=0:
 			e.goal=district.waypoint(n.position,Vector3(player.x,0,player.z)); e.route=.42
 		var travel=(e.goal-n.position).normalized()
-		n.rotation.y=atan2(travel.x,travel.z)
+		var start_pos=n.position
+		if travel.length_squared()>.01: n.rotation.y=lerp_angle(n.rotation.y,atan2(travel.x,travel.z),minf(1.,dt*9.))
 		e.stun-=dt
 		if d.length()>1.15 and e.stun<=0: n.position=district.slide(n.position,travel*dt*(1.28+minf(stage*.07,.8)))
 		elif d.length()<1.5 and pain<=0: hp-=20 if e.boss else 9; pain=.8
-		var a=sin(clock*6+e.phase)
+		var dist=start_pos.distance_to(n.position); var weight=clampf(dist/maxf(dt,.0001),0,1)
+		e.phase+=dist*5.3*e.stride
+		var a=sin(e.phase)*weight; var wobble=sin(e.phase*.43)*e.roll*weight
 		for i in 2:
 			var phase=a if i==0 else -a
 			e.legs[i].rotation.x=phase*.40
-			e.knees[i].rotation.x=.07+.51*maxf(phase,0.)
+			e.knees[i].rotation.x=.07+.56*maxf(-phase,0.)
 			e.arms[i].rotation.x=-.22-phase*.27
 			e.elbows[i].rotation.x=-.29-.21*maxf(-phase,0.)
-		e.head.rotation.z=.035*a; e.head.rotation.x=.09+.035*cos(clock*6+e.phase)
-		e.body.position.y=.022*absf(a)
-		e.body.rotation.z=.028*a+.24*maxf(0,e.stun)
+		e.head.rotation.z=-wobble*.58; e.head.rotation.x=.09+.035*cos(e.phase)*weight
+		e.body.position=Vector3(.027*a,.022*absf(a),0)
+		e.body.rotation.z=.024*a+wobble+.24*maxf(0,e.stun)
 	var basis=Basis(Vector3.FORWARD,.12)
 	rain.position=Vector3(player.x,0,player.z)
 	for i in drops.size():
