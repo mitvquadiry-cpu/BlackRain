@@ -40,7 +40,8 @@ var drops: Array = []
 var blood_fx: Array = []
 var corpses: Array = []
 var hit_flash = 0.0
-var gun_home = Vector3(.27,-.27,-.46)
+var gun_home = Vector3(.30,-.30,-.54)
+var shot_fx: Array = []
 
 func mat(key:String, color:Color, metallic=0.0, rough=.6, emission=0.0):
 	if mats.has(key): return mats[key]
@@ -131,11 +132,11 @@ func _ready():
 			box(self,Vector3(side*8.05,3.28,z),Vector3(.07,.11,7.4),ice if side>0 else warm)
 			box(self,Vector3(side*6.85,2.4,z),Vector3(.13,4.8,.13),iron)
 			box(self,Vector3(side*6.28,4.8,z),Vector3(1.3,.12,.38),warm if side<0 else ice)
-			if j%2==0:
+			if j%4==0:
 				var lamp=OmniLight3D.new()
 				lamp.light_color=Color("ff9455") if side<0 else Color("76dbff")
-				lamp.light_energy=2.3
-				lamp.omni_range=10
+				lamp.light_energy=1.1
+				lamp.omni_range=7
 				lamp.position=Vector3(side*5.9,4.4,z)
 				add_child(lamp)
 				lamps.append(lamp)
@@ -147,11 +148,22 @@ func _ready():
 	cam.fov=74
 	cam.add_child(gun)
 	gun.position=gun_home
-	box(gun,Vector3.ZERO,Vector3(.16,.15,.48),iron)
-	box(gun,Vector3(0,-.09,.05),Vector3(.13,.21,.14),concrete)
-	box(gun,Vector3(0,.07,-.16),Vector3(.07,.035,.22),ice)
+	# Detailed low-poly first-person firearm: receiver, barrel, slide, grip, sights and muzzle.
+	box(gun,Vector3(0,0,0),Vector3(.19,.17,.39),iron)
+	box(gun,Vector3(0,.105,-.14),Vector3(.16,.055,.28),glass)
+	box(gun,Vector3(0,.015,-.33),Vector3(.075,.075,.42),concrete)
+	box(gun,Vector3(0,.015,-.55),Vector3(.095,.095,.035),iron)
+	box(gun,Vector3(0,-.16,.09),Vector3(.13,.27,.16),concrete).rotation.x=-.22
+	box(gun,Vector3(0,-.055,.10),Vector3(.045,.10,.11),warm)
+	box(gun,Vector3(0,.12,-.06),Vector3(.035,.035,.055),ice)
+	box(gun,Vector3(0,.12,-.32),Vector3(.045,.035,.055),ice)
+	var flash=mat("muzzle_flash",Color("fff0a2"),0,.2,5.0)
+	var flash_mesh=SphereMesh.new(); flash_mesh.radius=.10; flash_mesh.height=.20
+	var flash_obj=mesh(gun,flash_mesh,Vector3(0,.01,-.59),flash); flash_obj.scale=Vector3(.8,.8,1.9); flash_obj.visible=false
+	gun.set_meta("flash",flash_obj)
 	gun.add_child(muzzle)
-	muzzle.position.z=-.32
+	muzzle.position=Vector3(0,.01,-.57)
+	muzzle.omni_range=4
 	muzzle.omni_range=7
 	muzzle.light_color=Color("ffbd78")
 	make_rain()
@@ -162,7 +174,7 @@ func _ready():
 	controls.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	controls.add_child(hud)
 	hud.position=Vector2(26,17)
-	hud.add_theme_font_size_override("font_size",22)
+	hud.add_theme_font_size_override("font_size",30)
 	controls.add_child(notice)
 	notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	notice.text="+"
@@ -172,18 +184,21 @@ func _ready():
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.position+=Vector2(24,-53)
 	hint.text="LEFT: MOVE     RIGHT: LOOK"
+	hint.add_theme_font_size_override("font_size",22)
 	var shop_btn=Button.new()
 	controls.add_child(shop_btn)
 	shop_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	shop_btn.position+=Vector2(-175,22)
-	shop_btn.size=Vector2(140,54)
+	shop_btn.size=Vector2(160,64)
+	shop_btn.add_theme_font_size_override("font_size",24)
 	shop_btn.text="SUPPLY"
 	shop_btn.pressed.connect(menu)
 	var fire=Button.new()
 	controls.add_child(fire)
 	fire.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	fire.position+=Vector2(-218,-128)
-	fire.size=Vector2(178,88)
+	fire.size=Vector2(196,104)
+	fire.add_theme_font_size_override("font_size",28)
 	fire.text="FIRE"
 	fire.button_down.connect(func(): fire_id=10)
 	fire.button_up.connect(func(): fire_id=-1)
@@ -238,7 +253,8 @@ func option(v,title,action,disabled=false):
 	var b=Button.new()
 	v.add_child(b)
 	b.text=title
-	b.custom_minimum_size=Vector2(420,45)
+	b.custom_minimum_size=Vector2(480,60)
+	b.add_theme_font_size_override("font_size",24)
 	b.disabled=disabled
 	b.pressed.connect(action)
 
@@ -259,7 +275,7 @@ func menu():
 	var title=Label.new()
 	v.add_child(title)
 	title.text="B L A C K   R A I N   /   Q U A R A N T I N E"
-	title.add_theme_font_size_override("font_size",29)
+	title.add_theme_font_size_override("font_size",36)
 	var s=Label.new()
 	v.add_child(s)
 	s.text="SECTOR %02d   /   %d CREDITS   /   %d ROUNDS" % [stage,coins,ammo]
@@ -285,14 +301,31 @@ func spawn():
 	add_child(n)
 	var z=clampf(player.z+(rng.randf_range(11,19) if player.z<0 else -rng.randf_range(11,19)),-41,41)
 	n.position=Vector3(rng.randf_range(-5.8,5.8),0,z)
+	var female=rng.randf()<.42
+	var mustache=rng.randf()<.32
 	var skin=mat("skin",Color("8f9a83"),.02,.84)
 	var coat=mat("coat",Color("343b39"),.04,.91)
 	var pants=mat("pants",Color("232e35"),.15,.8)
 	var eyes=mat("eyes",Color("ff683c"),.12,.25,3)
 	var body=Node3D.new()
 	n.add_child(body)
-	flesh(body,Vector3(0,1.24,.03),Vector3(.63,.79,.4),coat).rotation.x=.18
-	flesh(body,Vector3(.04,1.82,.12),Vector3(.36,.49,.33),skin).rotation.z=-.17
+	flesh(body,Vector3(0,1.24,.03),Vector3(.58 if female else .64,.76,.38),coat).rotation.x=.18
+	if female: flesh(body,Vector3(0,1.36,.24),Vector3(.57,.36,.20),coat)
+	flesh(body,Vector3(.04,1.82,.12),Vector3(.35,.45,.31),skin).rotation.z=-.17
+	# Facial structure: jaw, nose, ears, brows and dark eye sockets.
+	flesh(body,Vector3(.04,1.61,.25),Vector3(.27,.20,.22),skin)
+	flesh(body,Vector3(.04,1.81,.405),Vector3(.07,.11,.09),skin)
+	for side in [-1,1]:
+		flesh(body,Vector3(.04+side*.34,1.82,.10),Vector3(.09,.15,.10),skin)
+		flesh(body,Vector3(.04+side*.13,1.91,.392),Vector3(.085,.075,.035),mat("socket",Color("34332f"),0,.9))
+		flesh(body,Vector3(.04+side*.13,1.92,.42),Vector3(.035,.029,.022),eyes)
+		flesh(body,Vector3(.04+side*.13,2.02,.39),Vector3(.10,.045,.035),coat)
+	if mustache:
+		var hair=mat("hair",Color("302b27"),0,.95)
+		for side in [-1,1]:
+			var curl=flesh(body,Vector3(.04+side*.11,1.69,.43),Vector3(.14,.045,.045),hair)
+			curl.rotation.z=side*-.28
+			flesh(body,Vector3(.04+side*.23,1.72,.41),Vector3(.06,.035,.04),hair)
 	for side in [-1,1]:
 		flesh(body,Vector3(side*.09+.04,1.85,.273),Vector3(.063,.038,.039),eyes)
 		flesh(body,Vector3(side*.34,1.26,.14),Vector3(.19,.53,.21),coat).rotation.x=-.46
@@ -324,7 +357,8 @@ func shoot():
 	var melee=ammo<=0
 	cd=1.0 if melee else [.34,.14,.83][slot]
 	if not melee: ammo-=1
-	muzzle.light_energy=0 if melee else 3.5
+	muzzle.light_energy=0 if melee else 2.4
+	gun.get_meta("flash").visible=not melee
 	gun.position.z=-.39
 	gun.rotation.x=-.055
 	hit_flash=-.018
@@ -399,10 +433,12 @@ func _process(dt):
 	cam.rotation=Vector3(pitch,yaw,0)
 	gun.position.z=lerpf(gun.position.z,-.46,minf(dt*13,1))
 	muzzle.light_energy=maxf(0,muzzle.light_energy-dt*23)
+	if muzzle.light_energy<=0: gun.get_meta("flash").visible=false
 	if delay<=0 and remaining>0 and enemies.size()<7: spawn(); delay=1.25
 	if cd<=0 and (fire_id!=-1 or Input.is_key_pressed(KEY_SPACE)): shoot()
 	for e in enemies:
 		var n=e.node
+		if not e.dead and n.position.distance_to(player)>48: continue
 		if e.dead:
 			e.death+=dt
 			e.body.rotation.x=lerpf(e.body.rotation.x,1.48,minf(dt*3.4,1.0))
