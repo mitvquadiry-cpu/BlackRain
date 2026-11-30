@@ -1,0 +1,380 @@
+extends Node3D
+
+var rng = RandomNumberGenerator.new()
+var cam = Camera3D.new()
+var gun = Node3D.new()
+var muzzle = OmniLight3D.new()
+var player = Vector3(0,1.65,16)
+var yaw = 0.0
+var pitch = 0.0
+var enemies: Array = []
+var lamps: Array = []
+var mats = {}
+var hud = Label.new()
+var notice = Label.new()
+var overlay = ColorRect.new()
+var controls = Control.new()
+var stick = Vector2.ZERO
+var anchor = Vector2.ZERO
+var move_id = -1
+var look_id = -1
+var fire_id = -1
+var stage = 1
+var coins = 0
+var ammo = 48
+var hp = 100
+var slot = 0
+var tiers = [1,0,0]
+var names = ["VOLT / sidearm","ECHO / burst","HALO / heavy"]
+var remaining = 0
+var kills = 0
+var cd = 0.0
+var delay = 0.0
+var pain = 0.0
+var clock = 0.0
+var active = false
+var dead = false
+var rain = MultiMeshInstance3D.new()
+var drops: Array = []
+
+func mat(key:String, color:Color, metallic=0.0, rough=.6, emission=0.0):
+	if mats.has(key): return mats[key]
+	var m = StandardMaterial3D.new()
+	m.albedo_color=color
+	m.metallic=metallic
+	m.roughness=rough
+	if emission>0:
+		m.emission_enabled=true
+		m.emission=color
+		m.emission_energy_multiplier=emission
+	mats[key]=m
+	return m
+
+func mesh(parent, shape, pos, material):
+	var obj=MeshInstance3D.new()
+	obj.mesh=shape
+	obj.position=pos
+	obj.material_override=material
+	parent.add_child(obj)
+	return obj
+
+func box(parent,pos,size,color):
+	var m=BoxMesh.new()
+	m.size=size
+	return mesh(parent,m,pos,color)
+
+func flesh(parent,pos,size,color):
+	var m=SphereMesh.new()
+	m.radial_segments=12
+	m.rings=7
+	var obj=mesh(parent,m,pos,color)
+	obj.scale=size
+	return obj
+
+func _ready():
+	rng.seed=372
+	read_save()
+	var world=WorldEnvironment.new()
+	var env=Environment.new()
+	env.background_mode=Environment.BG_COLOR
+	env.background_color=Color("263749")
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("b1cbe3")
+	env.ambient_light_energy=.54
+	env.fog_enabled=true
+	env.fog_light_color=Color("354b5c")
+	env.fog_density=.024
+	env.tonemap_mode=Environment.TONE_MAPPER_ACES
+	world.environment=env
+	add_child(world)
+	var moon=DirectionalLight3D.new()
+	moon.rotation_degrees=Vector3(-48,-32,0)
+	moon.light_color=Color("97cafa")
+	moon.light_energy=.9
+	moon.shadow_enabled=true
+	moon.directional_shadow_max_distance=38
+	add_child(moon)
+	var asphalt=ShaderMaterial.new()
+	asphalt.shader=preload("res://road.gdshader")
+	box(self,Vector3(0,-.16,0),Vector3(85,.3,126),asphalt)
+	var concrete=mat("stone",Color("454d52"),.25,.58)
+	var iron=mat("iron",Color("344354"),.7,.31)
+	var warm=mat("warm",Color("ff995f"),.1,.3,2.3)
+	var ice=mat("ice",Color("7dddff"),.1,.2,2.4)
+	var glass=mat("glass",Color("384851"),.64,.23)
+	for side in [-1,1]:
+		box(self,Vector3(side*10,.09,0),Vector3(6,.18,115),concrete)
+		for j in range(-4,5):
+			var z=j*12.0
+			var height=rng.randf_range(9,23)
+			box(self,Vector3(side*13,height/2,z),Vector3(7,height,11.8),mat("fac"+str(j),Color.from_hsv(.59,.14,rng.randf_range(.24,.48))))
+			for floor_id in range(1,int(height/3)):
+				box(self,Vector3(side*9.45,floor_id*3-.7,z),Vector3(.27,.19,11.7),concrete)
+				for col in [-1,0,1]:
+					var pane=glass if rng.randf()>.24 else (warm if side<0 else ice)
+					box(self,Vector3(side*9.46,floor_id*3,z+3.2*col),Vector3(.16,1.1,2.15),pane)
+			box(self,Vector3(side*8.8,3.3,z),Vector3(1.5,.22,7.5),iron)
+			box(self,Vector3(side*8.05,3.28,z),Vector3(.07,.11,7.4),ice if side>0 else warm)
+			box(self,Vector3(side*6.85,2.4,z),Vector3(.13,4.8,.13),iron)
+			box(self,Vector3(side*6.28,4.8,z),Vector3(1.3,.12,.38),warm if side<0 else ice)
+			if j%2==0:
+				var lamp=OmniLight3D.new()
+				lamp.light_color=Color("ff9455") if side<0 else Color("76dbff")
+				lamp.light_energy=2.3
+				lamp.omni_range=10
+				lamp.position=Vector3(side*5.9,4.4,z)
+				add_child(lamp)
+				lamps.append(lamp)
+	for edge in [-1,1]:
+		for k in range(-2,3):
+			box(self,Vector3(k*3.3,.8,edge*44),Vector3(3,1.6,1.4),concrete)
+			box(self,Vector3(k*3.3,1.2,edge*44-edge*.72),Vector3(2.9,.14,.08),warm)
+	add_child(cam)
+	cam.fov=74
+	cam.add_child(gun)
+	gun.position=Vector3(.27,-.27,-.46)
+	box(gun,Vector3.ZERO,Vector3(.16,.15,.48),iron)
+	box(gun,Vector3(0,-.09,.05),Vector3(.13,.21,.14),concrete)
+	box(gun,Vector3(0,.07,-.16),Vector3(.07,.035,.22),ice)
+	gun.add_child(muzzle)
+	muzzle.position.z=-.32
+	muzzle.omni_range=7
+	muzzle.light_color=Color("ffbd78")
+	make_rain()
+	var ui=CanvasLayer.new()
+	add_child(ui)
+	ui.add_child(controls)
+	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	controls.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	controls.add_child(hud)
+	hud.position=Vector2(26,17)
+	hud.add_theme_font_size_override("font_size",22)
+	controls.add_child(notice)
+	notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	notice.text="+"
+	notice.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var hint=Label.new()
+	controls.add_child(hint)
+	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	hint.position+=Vector2(24,-53)
+	hint.text="LEFT: MOVE     RIGHT: LOOK"
+	var shop_btn=Button.new()
+	controls.add_child(shop_btn)
+	shop_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	shop_btn.position+=Vector2(-175,22)
+	shop_btn.size=Vector2(140,54)
+	shop_btn.text="SUPPLY"
+	shop_btn.pressed.connect(menu)
+	var fire=Button.new()
+	controls.add_child(fire)
+	fire.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	fire.position+=Vector2(-218,-128)
+	fire.size=Vector2(178,88)
+	fire.text="FIRE"
+	fire.button_down.connect(func(): fire_id=10)
+	fire.button_up.connect(func(): fire_id=-1)
+	ui.add_child(overlay)
+	overlay.color=Color(.025,.045,.065,.92)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	start_wave()
+	menu()
+
+func make_rain():
+	var mm=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	var m=BoxMesh.new()
+	m.size=Vector3(.012,.24,.012)
+	mm.mesh=m
+	mm.instance_count=190
+	rain.multimesh=mm
+	rain.material_override=mat("rain",Color("76939c"),.1,.5,.18)
+	rain.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(rain)
+	for i in mm.instance_count: drops.append(Vector3(rng.randf_range(-9,9),rng.randf_range(0,10),rng.randf_range(-11,11)))
+
+func read_save():
+	var cfg=ConfigFile.new()
+	if cfg.load("user://district.cfg")==OK:
+		stage=cfg.get_value("run","stage",1)
+		coins=cfg.get_value("run","coins",0)
+		tiers=cfg.get_value("run","tiers",[1,0,0])
+		slot=cfg.get_value("run","slot",0)
+		ammo=cfg.get_value("run","ammo",48)
+
+func persist():
+	var cfg=ConfigFile.new()
+	for key in ["stage","coins","tiers","slot","ammo"]: cfg.set_value("run",key,get(key))
+	cfg.save("user://district.cfg")
+
+func start_wave():
+	for e in enemies: e.node.queue_free()
+	enemies.clear()
+	remaining=5+mini(stage,19)
+	kills=0
+	delay=0
+	hp=100
+	dead=false
+	player=Vector3(0,1.65,16)
+	yaw=0
+	pitch=0
+	ammo=maxi(ammo,22)
+	cam.position=player
+
+func option(v,title,action,disabled=false):
+	var b=Button.new()
+	v.add_child(b)
+	b.text=title
+	b.custom_minimum_size=Vector2(420,45)
+	b.disabled=disabled
+	b.pressed.connect(action)
+
+func menu():
+	active=false
+	controls.hide()
+	fire_id=-1
+	move_id=-1
+	look_id=-1
+	stick=Vector2.ZERO
+	overlay.show()
+	for child in overlay.get_children(): overlay.remove_child(child); child.queue_free()
+	var center=CenterContainer.new()
+	overlay.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var v=VBoxContainer.new()
+	center.add_child(v)
+	var title=Label.new()
+	v.add_child(title)
+	title.text="B L A C K   R A I N   /   Q U A R A N T I N E"
+	title.add_theme_font_size_override("font_size",29)
+	var s=Label.new()
+	v.add_child(s)
+	s.text="SECTOR %02d   /   %d CREDITS   /   %d ROUNDS" % [stage,coins,ammo]
+	option(v,"REDEPLOY" if dead else "ENTER DISTRICT",func():
+		if dead: start_wave()
+		overlay.hide(); controls.show(); active=true)
+	for i in 3:
+		var cost=[0,65,130][i] if tiers[i]==0 else (20*tiers[i] if slot==i else 0)
+		var verb="UNLOCK" if tiers[i]==0 else ("UPGRADE" if i==slot else "EQUIP")
+		option(v,"%s   ·   %s   %d CR" % [names[i],verb,cost],buy.bind(i,cost),coins<cost or (slot==i and tiers[i]>=6))
+	option(v,"30 ROUNDS   /   10 CR",func(): coins-=10; ammo+=30; persist(); menu(),coins<10)
+
+func buy(i,cost):
+	coins-=cost
+	if tiers[i]==0 or slot==i: tiers[i]+=1
+	slot=i
+	persist()
+	menu()
+
+func spawn():
+	var boss=stage%5==0 and remaining==1
+	var n=Node3D.new()
+	add_child(n)
+	var z=clampf(player.z+(rng.randf_range(11,19) if player.z<0 else -rng.randf_range(11,19)),-41,41)
+	n.position=Vector3(rng.randf_range(-5.8,5.8),0,z)
+	var skin=mat("skin",Color("9ca38b"),.12,.52)
+	var coat=mat("coat",Color("49463d"),.13,.74)
+	var pants=mat("pants",Color("232e35"),.15,.8)
+	var eyes=mat("eyes",Color("ff683c"),.12,.25,3)
+	var body=Node3D.new()
+	n.add_child(body)
+	flesh(body,Vector3(0,1.24,.03),Vector3(.63,.79,.4),coat).rotation.x=.18
+	flesh(body,Vector3(.04,1.82,.12),Vector3(.36,.49,.33),skin).rotation.z=-.17
+	for side in [-1,1]:
+		flesh(body,Vector3(side*.09+.04,1.85,.273),Vector3(.063,.038,.039),eyes)
+		flesh(body,Vector3(side*.34,1.26,.14),Vector3(.19,.53,.21),coat).rotation.x=-.46
+		flesh(body,Vector3(side*.35,1.04,.32),Vector3(.14,.42,.14),skin).rotation.x=-.9
+	var legs=[]
+	for side in [-1,1]:
+		var joint=Node3D.new()
+		body.add_child(joint)
+		joint.position=Vector3(side*.16,.96,0)
+		flesh(joint,Vector3(0,-.39,0),Vector3(.23,.88,.26),pants)
+		box(joint,Vector3(0,-.83,.06),Vector3(.22,.16,.34),pants)
+		legs.append(joint)
+	if boss:
+		n.scale=Vector3(1.85,1.5,1.8)
+		for i in 4: flesh(body,Vector3(-.29+i*.15,1.52,.21),Vector3(.14,.16,.15),eyes)
+	var life=3+mini(stage/4,8)+(18 if boss else 0)
+	enemies.append({"node":n,"body":body,"legs":legs,"hp":life,"boss":boss,"phase":rng.randf()*6,"stun":0.0})
+	remaining-=1
+
+func shoot():
+	var melee=ammo<=0
+	cd=1.0 if melee else [.34,.14,.83][slot]
+	if not melee: ammo-=1
+	muzzle.light_energy=0 if melee else 3.5
+	gun.position.z=-.39
+	var best=null
+	var best_d=1000.
+	var headshot=false
+	for e in enemies:
+		for head in [true,false]:
+			var pos=e.node.position+Vector3.UP*(1.82 if head else 1.12)*e.node.scale.y
+			var offset=pos-cam.global_position
+			var forward=-cam.global_basis.z
+			var dist=offset.dot(forward)
+			var radius=(.26 if head else .5)*e.node.scale.x
+			if dist>0 and dist<best_d and (not melee or dist<2.2) and (offset-forward*dist).length()<radius:
+				best=e; best_d=dist; headshot=head
+	if best!=null:
+		best.hp-=(2 if melee else ([2,1,6][slot]+tiers[slot]-1))*(2 if headshot else 1)
+		best.stun=.2
+		if best.hp<=0:
+			coins+=32 if best.boss else 7
+			best.node.queue_free(); enemies.erase(best); kills+=1
+			persist()
+
+func _unhandled_input(e):
+	if not active: return
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			if e.position.x<get_viewport().get_visible_rect().size.x*.45 and move_id==-1:
+				move_id=e.index; anchor=e.position
+			elif look_id==-1: look_id=e.index
+		else:
+			if move_id==e.index: move_id=-1; stick=Vector2.ZERO
+			if look_id==e.index: look_id=-1
+	if e is InputEventScreenDrag:
+		if e.index==move_id: stick=((e.position-anchor)/80.).limit_length(1.)
+		if e.index==look_id: yaw-=e.relative.x*.004; pitch=clampf(pitch-e.relative.y*.004,-1.2,1.2)
+
+func _process(dt):
+	if not active: return
+	dt=minf(.06,dt)
+	clock+=dt
+	cd-=dt
+	delay-=dt
+	pain-=dt
+	var axis=stick+Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
+	yaw+=(int(Input.is_key_pressed(KEY_LEFT))-int(Input.is_key_pressed(KEY_RIGHT)))*dt*2.2
+	pitch=clampf(pitch+(int(Input.is_key_pressed(KEY_UP))-int(Input.is_key_pressed(KEY_DOWN)))*dt*1.5,-1.2,1.2)
+	axis=axis.limit_length(1.)
+	player+=Vector3(axis.x,0,axis.y).rotated(Vector3.UP,yaw)*dt*4
+	player.x=clampf(player.x,-6.2,6.2); player.z=clampf(player.z,-42,42)
+	cam.position=player+Vector3.UP*sin(clock*11)*.035*axis.length()
+	cam.rotation=Vector3(pitch,yaw,0)
+	gun.position.z=lerpf(gun.position.z,-.46,minf(dt*13,1))
+	muzzle.light_energy=maxf(0,muzzle.light_energy-dt*23)
+	if delay<=0 and remaining>0 and enemies.size()<7: spawn(); delay=1.25
+	if cd<=0 and (fire_id!=-1 or Input.is_key_pressed(KEY_SPACE)): shoot()
+	for e in enemies:
+		var n=e.node
+		var d=Vector3(player.x,0,player.z)-n.position
+		n.rotation.y=atan2(d.x,d.z)
+		e.stun-=dt
+		if d.length()>1.15 and e.stun<=0: n.position+=d.normalized()*dt*(1.28+minf(stage*.07,.8))
+		elif d.length()<1.5 and pain<=0: hp-=20 if e.boss else 9; pain=.8
+		var a=sin(clock*6+e.phase)
+		e.legs[0].rotation.x=a*.43; e.legs[1].rotation.x=-a*.43
+		e.body.position.y=absf(a)*.048
+		e.body.rotation.z=.065*a+.24*maxf(0,e.stun)
+	var basis=Basis(Vector3.FORWARD,.12)
+	rain.position=Vector3(player.x,0,player.z)
+	for i in drops.size():
+		var p:Vector3=drops[i]; p.y=fposmod(p.y-dt*11,10.); drops[i]=p
+		rain.multimesh.set_instance_transform(i,Transform3D(basis,p))
+	for l in lamps: l.visible=absf(l.position.z-player.z)<21
+	hud.text="SECTOR %02d    HP %03d    %s    %d RDS    %d CR\nHOSTILES   %02d" % [stage,maxi(hp,0),names[slot],ammo,coins,remaining+enemies.size()]
+	hud.modulate=Color("ff6e68") if pain>.5 else Color("d1e3e9")
+	if hp<=0: dead=true; menu()
+	elif remaining==0 and enemies.is_empty(): stage+=1; coins+=25; start_wave(); persist(); menu()
