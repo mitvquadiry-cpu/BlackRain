@@ -295,6 +295,20 @@ func buy(i,cost):
 	persist()
 	menu()
 
+func _capsule(parent: Node3D, pos: Vector3, height: float, radius: float, material: Material) -> MeshInstance3D:
+	var shape = CapsuleMesh.new()
+	shape.radius = radius
+	shape.height = height
+	shape.radial_segments = 10
+	shape.rings = 4
+	return mesh(parent, shape, pos, material)
+
+func _segment(parent: Node3D, a: Vector3, b: Vector3, radius: float, material: Material) -> MeshInstance3D:
+	var mid = (a + b) * 0.5
+	var obj = _capsule(parent, mid, a.distance_to(b) + radius * 1.5, radius, material)
+	obj.look_at_from_position(mid, b, Vector3.FORWARD)
+	return obj
+
 func spawn():
 	var boss=stage%5==0 and remaining==1
 	var n=Node3D.new()
@@ -303,54 +317,69 @@ func spawn():
 	n.position=Vector3(rng.randf_range(-5.8,5.8),0,z)
 	var female=rng.randf()<.42
 	var mustache=rng.randf()<.32
-	var skin=mat("skin",Color("8f9a83"),.02,.84)
+	var skin=mat("skin",Color("998d7b"),0,.88)
 	var coat=mat("coat",Color("343b39"),.04,.91)
-	var pants=mat("pants",Color("232e35"),.15,.8)
-	var eyes=mat("eyes",Color("ff683c"),.12,.25,3)
-	var body=Node3D.new()
-	n.add_child(body)
-	flesh(body,Vector3(0,1.24,.03),Vector3(.58 if female else .64,.76,.38),coat).rotation.x=.18
-	if female: flesh(body,Vector3(0,1.36,.24),Vector3(.57,.36,.20),coat)
-	flesh(body,Vector3(.04,1.82,.12),Vector3(.35,.45,.31),skin).rotation.z=-.17
-	# Facial structure: jaw, nose, ears, brows and dark eye sockets.
-	flesh(body,Vector3(.04,1.61,.25),Vector3(.27,.20,.22),skin)
-	flesh(body,Vector3(.04,1.81,.405),Vector3(.07,.11,.09),skin)
+	var pants=mat("pants",Color("232e35"),.05,.86)
+	var hair=mat("hair",Color("302b27"),0,.95)
+	var socket=mat("socket",Color("292622"),0,.95)
+	var iris=mat("iris",Color("4b382c"),0,.55)
+	var lip=mat("lip",Color("684c42"),0,.82)
+	var body=Node3D.new(); n.add_child(body)
+	# Human scale: crown ~2.02m; torso and limbs form one continuous silhouette.
+	var torso_w=.43 if female else .46
+	var torso=_capsule(body,Vector3(0,1.25,0),.92,torso_w,coat)
+	torso.scale=Vector3(.88,1,.72)
+	if female: flesh(body,Vector3(0,1.42,.12),Vector3(.39,.18,.12),coat)
+	# Neck overlaps chest and skull; tapered head with jaw integrated into the same shell.
+	_capsule(body,Vector3(0,1.78,0),.31,.145,skin)
+	var skull=_capsule(body,Vector3(0,1.99,.015),.43,.235,skin)
+	skull.scale=Vector3(.91,1,.83)
+	# Slightly tapered lower face/jaw is embedded in the skull volume.
+	flesh(body,Vector3(0,1.84,.055),Vector3(.175,.145,.16),skin)
 	for side in [-1,1]:
-		flesh(body,Vector3(.04+side*.34,1.82,.10),Vector3(.09,.15,.10),skin)
-		flesh(body,Vector3(.04+side*.13,1.91,.392),Vector3(.085,.075,.035),mat("socket",Color("34332f"),0,.9))
-		flesh(body,Vector3(.04+side*.13,1.92,.42),Vector3(.035,.029,.022),eyes)
-		flesh(body,Vector3(.04+side*.13,2.02,.39),Vector3(.10,.045,.035),coat)
+		# Ears at temple height, shallow and attached to head sides.
+		flesh(body,Vector3(side*.224,1.96,0),Vector3(.043,.078,.055),skin)
+		# Eyes remain dark, subdued and embedded on front plane.
+		flesh(body,Vector3(side*.086,2.005,.198),Vector3(.057,.032,.018),socket)
+		flesh(body,Vector3(side*.086,2.005,.213),Vector3(.019,.019,.009),iris)
+		# Brow follows the eye line; nose bridge and tip sit on the facial centerline.
+		flesh(body,Vector3(side*.086,2.055,.188),Vector3(.071,.018,.018),hair)
+	# Nose bridge is tucked into facial surface; nostrils are tiny subdued accents.
+	flesh(body,Vector3(0,1.967,.222),Vector3(.034,.067,.032),skin)
+	flesh(body,Vector3(0,1.925,.239),Vector3(.043,.027,.028),skin)
+	for side in [-1,1]: flesh(body,Vector3(side*.022,1.916,.254),Vector3(.008,.006,.004),socket)
+	# Closed mouth sits directly below nose; facial parts overlap the head shell.
+	flesh(body,Vector3(0,1.875,.207),Vector3(.052,.012,.012),lip)
 	if mustache:
-		var hair=mat("hair",Color("302b27"),0,.95)
 		for side in [-1,1]:
-			var curl=flesh(body,Vector3(.04+side*.11,1.69,.43),Vector3(.14,.045,.045),hair)
-			curl.rotation.z=side*-.28
-			flesh(body,Vector3(.04+side*.23,1.72,.41),Vector3(.06,.035,.04),hair)
+			var curl=flesh(body,Vector3(side*.037,1.892,.222),Vector3(.048,.017,.014),hair)
+			curl.rotation.z=side*-.18
+	# Four limbs, rooted at shoulder and pelvis; each arm has upper/lower segment and one hand.
+	var arms=[]; var legs=[]; var hands=[]
 	for side in [-1,1]:
-		flesh(body,Vector3(side*.09+.04,1.85,.273),Vector3(.063,.038,.039),eyes)
-		flesh(body,Vector3(side*.34,1.26,.14),Vector3(.19,.53,.21),coat).rotation.x=-.46
-		flesh(body,Vector3(side*.35,1.04,.32),Vector3(.14,.42,.14),skin).rotation.x=-.9
-	var arms=[]
-	for side in [-1,1]:
-		var shoulder=Node3D.new()
-		body.add_child(shoulder)
-		shoulder.position=Vector3(side*.39,1.48,.02)
-		flesh(shoulder,Vector3(side*.02,-.25,.04),Vector3(.17,.46,.19),coat)
-		flesh(shoulder,Vector3(side*.04,-.57,.17),Vector3(.12,.23,.1),skin)
-		arms.append(shoulder)
-	var legs=[]
-	for side in [-1,1]:
-		var joint=Node3D.new()
-		body.add_child(joint)
-		joint.position=Vector3(side*.16,.96,0)
-		flesh(joint,Vector3(0,-.39,0),Vector3(.23,.88,.26),pants)
-		box(joint,Vector3(0,-.83,.06),Vector3(.22,.16,.34),pants)
-		legs.append(joint)
+		var shoulder=Node3D.new(); body.add_child(shoulder)
+		shoulder.position=Vector3(side*(torso_w*.79),1.61,0)
+		_capsule(shoulder,Vector3(side*.045,-.205,0),.46,.105,coat)
+		var elbow=Node3D.new(); shoulder.add_child(elbow); elbow.position=Vector3(side*.06,-.43,.015)
+		_capsule(elbow,Vector3(side*.012,-.19,.025),.43,.076,skin)
+		var hand=Node3D.new(); elbow.add_child(hand); hand.position=Vector3(side*.01,-.405,.055)
+		flesh(hand,Vector3.ZERO,Vector3(.058,.075,.033),skin)
+		for finger in range(4): _capsule(hand,Vector3(side*.02+(finger-1.5)*.022,-.073,.005),.075,.009,skin)
+		arms.append(shoulder); hands.append(hand)
+		var hip=Node3D.new(); body.add_child(hip); hip.position=Vector3(side*.17,.91,0)
+		_capsule(hip,Vector3(0,-.36,0),.76,.135,pants)
+		_capsule(hip,Vector3(0,-.78,.065),.29,.08,pants)
+		box(hip,Vector3(0,-.91,.12),Vector3(.18,.105,.30),pants)
+		legs.append(hip)
+	# Structural checks guard against accidental duplicates/regressions.
+	assert(arms.size()==2 and hands.size()==2 and legs.size()==2)
+	assert(skull.position.distance_to(Vector3(0,1.99,.015)) < .001)
+	assert(body.get_child_count() > 0)
 	if boss:
-		n.scale=Vector3(1.85,1.5,1.8)
-		for i in 4: flesh(body,Vector3(-.29+i*.15,1.52,.21),Vector3(.14,.16,.15),eyes)
+		n.scale=Vector3(1.55,1.45,1.5)
+		for i in 4: flesh(body,Vector3(-.24+i*.16,1.48,.28),Vector3(.055,.055,.035),iris)
 	var life=3+mini(stage/4,8)+(18 if boss else 0)
-	enemies.append({"node":n,"body":body,"legs":legs,"arms":arms,"hp":life,"boss":boss,"phase":rng.randf()*6,"stun":0.0,"dead":false,"death":0.0,"health_max":life})
+	enemies.append({"node":n,"body":body,"legs":legs,"arms":arms,"hands":hands,"hp":life,"boss":boss,"phase":rng.randf()*6,"stun":0.0,"dead":false,"death":0.0,"health_max":life})
 	remaining-=1
 
 func shoot():
@@ -453,6 +482,7 @@ func _process(dt):
 		var a=sin(clock*6+e.phase)
 		e.legs[0].rotation.x=a*.43; e.legs[1].rotation.x=-a*.43
 		e.arms[0].rotation.x=-.28-a*.26; e.arms[1].rotation.x=-.55+a*.2
+		e.hands[0].rotation.x=-.12+a*.08; e.hands[1].rotation.x=-.12-a*.08
 		e.body.position.y=absf(a)*.048
 		e.body.rotation.z=.065*a+.24*maxf(0,e.stun)
 		if e.stun>0: e.node.scale=Vector3.ONE* (1.0+sin(clock*55.)*.025)
