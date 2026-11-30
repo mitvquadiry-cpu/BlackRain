@@ -1,0 +1,30 @@
+name: Build Android APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import and export
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME=/root
+          mkdir -p build
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/lib/android-sdk}}"
+          test -d "$SDK/platform-tools"
+          JAVA_DIR="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
+          mkdir -p "$HOME/.config/godot"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$SDK" "$JAVA_DIR" > "$HOME/.config/godot/editor_settings-4.3.tres"
+          keytool -genkeypair -keystore /tmp/br-debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=Black Rain,C=US'
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=/tmp/br-debug.keystore GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          godot --headless --import
+          godot --headless --export-debug Android build/BlackRain.apk
+          test -s build/BlackRain.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlackRain-Android-arm64
+          path: build/BlackRain.apk
