@@ -10,6 +10,7 @@ var pitch = 0.0
 var enemies: Array = []
 var lamps: Array = []
 var mats = {}
+var texture_cache = {}
 var hud = Label.new()
 var notice = Label.new()
 var overlay = ColorRect.new()
@@ -36,6 +37,10 @@ var active = false
 var dead = false
 var rain = MultiMeshInstance3D.new()
 var drops: Array = []
+var blood_fx: Array = []
+var corpses: Array = []
+var hit_flash = 0.0
+var gun_home = Vector3(.27,-.27,-.46)
 
 func mat(key:String, color:Color, metallic=0.0, rough=.6, emission=0.0):
 	if mats.has(key): return mats[key]
@@ -84,26 +89,35 @@ func _ready():
 	env.fog_enabled=true
 	env.fog_light_color=Color("354b5c")
 	env.fog_density=.024
+	env.fog_sky_affect=.28
+	env.glow_enabled=true
+	env.glow_intensity=.38
+	env.glow_bloom=.08
 	env.tonemap_mode=Environment.TONE_MAPPER_ACES
 	world.environment=env
 	add_child(world)
 	var moon=DirectionalLight3D.new()
 	moon.rotation_degrees=Vector3(-48,-32,0)
 	moon.light_color=Color("97cafa")
-	moon.light_energy=.9
+	moon.light_energy=.72
 	moon.shadow_enabled=true
 	moon.directional_shadow_max_distance=38
 	add_child(moon)
 	var asphalt=ShaderMaterial.new()
 	asphalt.shader=preload("res://road.gdshader")
+	asphalt.set_shader_parameter("surface_tex",load("res://assets/textures/asphalt_albedo.png"))
+	asphalt.set_shader_parameter("surface_normal",load("res://assets/textures/asphalt_normal.png"))
 	box(self,Vector3(0,-.16,0),Vector3(85,.3,126),asphalt)
 	var concrete=mat("stone",Color("454d52"),.25,.58)
+	var curb=mat("curb",Color("62676a"),.05,.88)
 	var iron=mat("iron",Color("344354"),.7,.31)
 	var warm=mat("warm",Color("ff995f"),.1,.3,2.3)
 	var ice=mat("ice",Color("7dddff"),.1,.2,2.4)
 	var glass=mat("glass",Color("384851"),.64,.23)
 	for side in [-1,1]:
 		box(self,Vector3(side*10,.09,0),Vector3(6,.18,115),concrete)
+		for k in range(-18,19):
+			box(self,Vector3(side*6.98,.22,k*3.1),Vector3(.55,.16,2.8),curb)
 		for j in range(-4,5):
 			var z=j*12.0
 			var height=rng.randf_range(9,23)
@@ -132,7 +146,7 @@ func _ready():
 	add_child(cam)
 	cam.fov=74
 	cam.add_child(gun)
-	gun.position=Vector3(.27,-.27,-.46)
+	gun.position=gun_home
 	box(gun,Vector3.ZERO,Vector3(.16,.15,.48),iron)
 	box(gun,Vector3(0,-.09,.05),Vector3(.13,.21,.14),concrete)
 	box(gun,Vector3(0,.07,-.16),Vector3(.07,.035,.22),ice)
@@ -208,7 +222,7 @@ func persist():
 
 func start_wave():
 	for e in enemies: e.node.queue_free()
-	enemies.clear()
+	enemies.clear(); corpses.clear()
 	remaining=5+mini(stage,19)
 	kills=0
 	delay=0
@@ -271,8 +285,8 @@ func spawn():
 	add_child(n)
 	var z=clampf(player.z+(rng.randf_range(11,19) if player.z<0 else -rng.randf_range(11,19)),-41,41)
 	n.position=Vector3(rng.randf_range(-5.8,5.8),0,z)
-	var skin=mat("skin",Color("9ca38b"),.12,.52)
-	var coat=mat("coat",Color("49463d"),.13,.74)
+	var skin=mat("skin",Color("8f9a83"),.02,.84)
+	var coat=mat("coat",Color("343b39"),.04,.91)
 	var pants=mat("pants",Color("232e35"),.15,.8)
 	var eyes=mat("eyes",Color("ff683c"),.12,.25,3)
 	var body=Node3D.new()
@@ -283,6 +297,14 @@ func spawn():
 		flesh(body,Vector3(side*.09+.04,1.85,.273),Vector3(.063,.038,.039),eyes)
 		flesh(body,Vector3(side*.34,1.26,.14),Vector3(.19,.53,.21),coat).rotation.x=-.46
 		flesh(body,Vector3(side*.35,1.04,.32),Vector3(.14,.42,.14),skin).rotation.x=-.9
+	var arms=[]
+	for side in [-1,1]:
+		var shoulder=Node3D.new()
+		body.add_child(shoulder)
+		shoulder.position=Vector3(side*.39,1.48,.02)
+		flesh(shoulder,Vector3(side*.02,-.25,.04),Vector3(.17,.46,.19),coat)
+		flesh(shoulder,Vector3(side*.04,-.57,.17),Vector3(.12,.23,.1),skin)
+		arms.append(shoulder)
 	var legs=[]
 	for side in [-1,1]:
 		var joint=Node3D.new()
@@ -295,7 +317,7 @@ func spawn():
 		n.scale=Vector3(1.85,1.5,1.8)
 		for i in 4: flesh(body,Vector3(-.29+i*.15,1.52,.21),Vector3(.14,.16,.15),eyes)
 	var life=3+mini(stage/4,8)+(18 if boss else 0)
-	enemies.append({"node":n,"body":body,"legs":legs,"hp":life,"boss":boss,"phase":rng.randf()*6,"stun":0.0})
+	enemies.append({"node":n,"body":body,"legs":legs,"arms":arms,"hp":life,"boss":boss,"phase":rng.randf()*6,"stun":0.0,"dead":false,"death":0.0,"health_max":life})
 	remaining-=1
 
 func shoot():
@@ -304,6 +326,8 @@ func shoot():
 	if not melee: ammo-=1
 	muzzle.light_energy=0 if melee else 3.5
 	gun.position.z=-.39
+	gun.rotation.x=-.055
+	hit_flash=-.018
 	var best=null
 	var best_d=1000.
 	var headshot=false
@@ -319,10 +343,30 @@ func shoot():
 	if best!=null:
 		best.hp-=(2 if melee else ([2,1,6][slot]+tiers[slot]-1))*(2 if headshot else 1)
 		best.stun=.2
-		if best.hp<=0:
+		spawn_blood(best.node.position+Vector3.UP*(1.35 if headshot else 1.0),cam.global_basis.z)
+		if best.hp<=0 and not best.dead:
 			coins+=32 if best.boss else 7
-			best.node.queue_free(); enemies.erase(best); kills+=1
+			best.dead=true; best.death=0.0; best.node.set_meta("corpse",true); corpses.append(best.node); kills+=1
 			persist()
+
+func spawn_blood(origin:Vector3, direction:Vector3):
+	# Tiny capped mesh droplets; intentionally avoids expensive GPUParticles on mobile.
+	for i in 9:
+		var drop=MeshInstance3D.new()
+		var sm=SphereMesh.new(); sm.radial_segments=5; sm.rings=3; sm.radius=.035; sm.height=.07
+		drop.mesh=sm; drop.material_override=mat("blood",Color("6d1018"),0,.72)
+		add_child(drop); drop.global_position=origin
+		var v=direction.normalized()*rng.randf_range(1.0,3.2)+Vector3(rng.randf_range(-1.6,1.6),rng.randf_range(.4,3.4),rng.randf_range(-1.6,1.6))
+		blood_fx.append({"node":drop,"vel":v,"life":rng.randf_range(.45,.9)})
+	while blood_fx.size()>70:
+		var old=blood_fx.pop_front(); old.node.queue_free()
+
+func _update_blood(dt):
+	for i in range(blood_fx.size()-1,-1,-1):
+		var b=blood_fx[i]; b.life-=dt; b.vel.y-=9.8*dt; b.node.position+=b.vel*dt; b.node.scale*=1.0-dt*.35
+		if b.life<=0 or b.node.position.y<.04:
+			if is_instance_valid(b.node): b.node.queue_free()
+			blood_fx.remove_at(i)
 
 func _unhandled_input(e):
 	if not active: return
@@ -359,6 +403,12 @@ func _process(dt):
 	if cd<=0 and (fire_id!=-1 or Input.is_key_pressed(KEY_SPACE)): shoot()
 	for e in enemies:
 		var n=e.node
+		if e.dead:
+			e.death+=dt
+			e.body.rotation.x=lerpf(e.body.rotation.x,1.48,minf(dt*3.4,1.0))
+			e.body.position.y=lerpf(e.body.position.y,-.52,minf(dt*3.0,1.0))
+			if e.death>12.0: n.queue_free(); enemies.erase(e); corpses.erase(n)
+			continue
 		var d=Vector3(player.x,0,player.z)-n.position
 		n.rotation.y=atan2(d.x,d.z)
 		e.stun-=dt
@@ -366,14 +416,19 @@ func _process(dt):
 		elif d.length()<1.5 and pain<=0: hp-=20 if e.boss else 9; pain=.8
 		var a=sin(clock*6+e.phase)
 		e.legs[0].rotation.x=a*.43; e.legs[1].rotation.x=-a*.43
+		e.arms[0].rotation.x=-.28-a*.26; e.arms[1].rotation.x=-.55+a*.2
 		e.body.position.y=absf(a)*.048
 		e.body.rotation.z=.065*a+.24*maxf(0,e.stun)
+		if e.stun>0: e.node.scale=Vector3.ONE* (1.0+sin(clock*55.)*.025)
 	var basis=Basis(Vector3.FORWARD,.12)
 	rain.position=Vector3(player.x,0,player.z)
 	for i in drops.size():
 		var p:Vector3=drops[i]; p.y=fposmod(p.y-dt*11,10.); drops[i]=p
 		rain.multimesh.set_instance_transform(i,Transform3D(basis,p))
 	for l in lamps: l.visible=absf(l.position.z-player.z)<21
+	_update_blood(dt)
+	gun.rotation.x=sin(clock*18.0)*.012+hit_flash
+	hit_flash=lerpf(hit_flash,0.0,dt*8.0)
 	hud.text="SECTOR %02d    HP %03d    %s    %d RDS    %d CR\nHOSTILES   %02d" % [stage,maxi(hp,0),names[slot],ammo,coins,remaining+enemies.size()]
 	hud.modulate=Color("ff6e68") if pain>.5 else Color("d1e3e9")
 	if hp<=0: dead=true; menu()
