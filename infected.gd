@@ -115,27 +115,55 @@ func build(body,female):
 	return {"stride":randf_range(.89,1.12),"roll":randf_range(.035,.073),"arms":arms,"elbows":elbows,"knees":knees,"legs":legs,"hands":hands,"head":head}
 
 func build_mutant(body, kind:int):
-	# Umbrella-inspired original low-poly enemy silhouettes, assembled from reused primitives.
+	# Mutants use the same contract as regular infected: local +Z is the face,
+	# and the returned head is a child joint so walk animation cannot rotate the torso.
 	var flesh=StandardMaterial3D.new(); flesh.albedo_color=Color("713b38"); flesh.roughness=.96
-	var dark=StandardMaterial3D.new(); dark.albedo_color=Color("302d2d"); dark.roughness=.9
+	var flesh_dark=StandardMaterial3D.new(); flesh_dark.albedo_color=Color("4b292b"); flesh_dark.roughness=.97
+	var skin=StandardMaterial3D.new(); skin.albedo_color=Color("8f7665"); skin.roughness=.9
 	var bone=StandardMaterial3D.new(); bone.albedo_color=Color("aaa18b"); bone.roughness=.88
+	var socket=StandardMaterial3D.new(); socket.albedo_color=Color("211b1d"); socket.roughness=1.0
+	var iris=StandardMaterial3D.new(); iris.albedo_color=Color("5b665b"); iris.roughness=.8
 	var arms=[]; var legs=[]; var elbows=[]; var knees=[]
-	var height=1.82
-	if kind==0: # exposed-muscle crawler: low, fast, four-limbed gait
-		height=1.25
-		profile(body,"mutant_core",Vector3.ZERO,[[.35,.15,.12,0],[.55,.22,.16,0],[.8,.24,.16,0],[1.02,.14,.12,0]],"713b38")
+	var shoulders=[]
+	var height=1.88
+	# The old red oval was a single oversized profile with no facial geometry.
+	# This profile keeps the mutant broad but gives it a waist, pelvis and neck.
+	if kind==0:
+		height=1.32
+		profile(body,"mutant_crawler_core",Vector3(0,.62,0),[[.18,.13,.11,0],[.32,.21,.15,0],[.58,.24,.16,0],[.82,.19,.14,0]],flesh)
 		for side in [-1,1]:
-			var a=joint(body,Vector3(side*.20,.83,0)); arms.append(a); elbows.append(joint(a,Vector3(0,-.3,.02)))
-			oval(a,"claw",Vector3(side*.02,-.58,.08),.065,.12,.11,"aaa18b")
-			var l=joint(body,Vector3(side*.16,.52,0)); legs.append(l); knees.append(joint(l,Vector3(0,-.28,0)))
-			oval(body,"rib",Vector3(side*.11,.77,.146),.025,.16,.022,"aaa18b")
-	else:
-		var scale=1.0 if kind==1 else 1.12
-		profile(body,"mutant_torso",Vector3.ZERO,[[.78,.16,.12,0],[.91,.28,.17,0],[1.2,.33,.19,0],[1.48,.30,.16,0],[1.58,.20,.13,0]],"713b38")
-		profile(body,"mutant_head",Vector3(0,0,.02),[[1.57,.12,.10,0],[1.68,.15,.12,0],[1.82,.13,.10,0],[1.87,.02,.02,0]],"302d2d")
+			var a=joint(body,Vector3(side*.19,.78,0)); arms.append(a); elbows.append(joint(a,Vector3(0,-.28,.03)))
+			oval(a,"crawler_claw",Vector3(side*.02,-.52,.08),.065,.12,.11,bone)
+			var l=joint(body,Vector3(side*.14,.46,0)); legs.append(l); knees.append(joint(l,Vector3(0,-.25,0)))
+		return {"arms":arms,"elbows":elbows,"legs":legs,"knees":knees,"head":body,"stride":1.0,"roll":.05,"mutant":kind,"height":height}
+
+	# Kind 1/2 is the red humanoid mutant seen in the report.
+	var torso_height=1.06 if kind==1 else 1.12
+	profile(body,"mutant_humanoid_torso"+str(kind),Vector3(0,0,0),[[.34,.15,.11,0],[.50,.23,.15,0],[.72,.29,.18,0],[.98,.27,.17,0],[1.19,.23,.15,0],[1.27,.18,.12,0]],flesh)
+	# Pelvis and a short neck visibly connect the torso to the limbs and head.
+	profile(body,"mutant_pelvis"+str(kind),Vector3(0,.30,0),[[.16,.18,.12,0],[.28,.25,.15,0],[.43,.22,.14,0],[.52,.15,.11,0]],flesh_dark)
+	var neck=joint(body,Vector3(0,1.30,0)); profile(neck,"mutant_neck"+str(kind),Vector3.ZERO,[[0,.095,.085,0],[.16,.11,.095,0],[.24,.09,.08,0]],skin)
+	var head=joint(body,Vector3(0,1.57,.015))
+	profile(head,"mutant_face"+str(kind),Vector3.ZERO,[[.02,.13,.10,.005],[.10,.18,.135,.01],[.24,.20,.15,.015],[.39,.18,.135,.01],[.50,.10,.09,.0],[.56,.02,.02,0]],flesh_dark,"",24)
+	# Matte sockets, muted irises and brow ridges make the face readable without emissive white eyes.
+	for side in [-1,1]:
+		oval(head,"mutant_socket"+str(side),Vector3(side*.073,.235,.145),.037,.026,.012,socket)
+		oval(head,"mutant_iris"+str(side),Vector3(side*.073,.235,.158),.014,.012,.006,iris)
+		var brow=oval(head,"mutant_brow"+str(side),Vector3(side*.075,.292,.143),.052,.014,.012,bone); brow.rotation.z=side*.10
+	# Broad shoulder joints and two-part arms keep hands attached during the walk.
+	for side in [-1,1]:
+		var shoulder=joint(body,Vector3(side*.275,1.10,0)); shoulders.append(shoulder)
+		var arm=joint(shoulder,Vector3(0,-.05,0)); arms.append(arm)
+		profile(arm,"mutant_upper_arm"+str(side)+str(kind),Vector3.ZERO,[[-.30,.075,.07,0],[-.20,.09,.085,0],[-.06,.10,.09,0],[.02,.075,.07,0]],flesh)
+		var elbow=joint(arm,Vector3(0,-.30,0)); elbows.append(elbow)
+		profile(elbow,"mutant_forearm"+str(side)+str(kind),Vector3.ZERO,[[-.25,.055,.05,0],[-.13,.065,.06,0],[-.02,.055,.05,0]],skin)
+		oval(elbow,"mutant_hand"+str(side),Vector3(0,-.28,.01),.065,.09,.055,skin)
+		var leg=joint(body,Vector3(side*.13,.39,0)); legs.append(leg)
+		profile(leg,"mutant_thigh"+str(side)+str(kind),Vector3.ZERO,[[-.40,.08,.08,0],[-.25,.105,.10,0],[-.08,.09,.09,0],[.02,.07,.07,0]],flesh_dark)
+		var knee=joint(leg,Vector3(0,-.40,0)); knees.append(knee)
+		profile(knee,"mutant_shin"+str(side)+str(kind),Vector3.ZERO,[[-.38,.06,.06,0],[-.20,.07,.07,0],[-.03,.055,.06,0]],skin)
+		oval(knee,"mutant_boot"+str(side),Vector3(0,-.38,.055),.075,.07,.13,bone)
+	if kind==1:
 		for side in [-1,1]:
-			var a=joint(body,Vector3(side*.29,1.4,0)); arms.append(a); elbows.append(joint(a,Vector3(0,-.36,0)))
-			oval(body,"bone",Vector3(side*.34,1.09,.06),.085,.28,.08,"aaa18b")
-			var l=joint(body,Vector3(side*.14,.88,0)); legs.append(l); knees.append(joint(l,Vector3(0,-.42,0)))
-			if kind==1: oval(body,"spike",Vector3(side*.30,1.33,.17),.07,.24,.07,bone).rotation.z=side*.55
-	return {"arms":arms,"elbows":elbows,"legs":legs,"knees":knees,"head":body,"stride":1.0 if kind==0 else .75,"roll":.05,"mutant":kind,"height":height}
+			var spike=oval(body,"shoulder_spike"+str(side),Vector3(side*.31,1.25,.03),.055,.16,.055,bone); spike.rotation.z=side*.55
+	return {"arms":arms,"elbows":elbows,"legs":legs,"knees":knees,"head":head,"stride":.82 if kind==1 else .72,"roll":.045,"mutant":kind,"height":height}

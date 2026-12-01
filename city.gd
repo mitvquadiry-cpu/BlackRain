@@ -49,6 +49,9 @@ var weapon_damage=[3,2,8]
 var weapon_delay=[.34,.115,.78]
 var reloading=false
 var weapon_parts: Array = []
+# All infected meshes define their face along local +Z. Keep movement and mesh orientation in one contract.
+func face_forward(v:Vector3) -> float:
+	return atan2(v.x, v.z)
 
 func mat(key:String, color:Color, metallic=0.0, rough=.6, emission=0.0):
 	if mats.has(key): return mats[key]
@@ -86,6 +89,7 @@ func flesh(parent,pos,size,color):
 
 var district=preload("res://district.gd").new()
 var anatomy=preload("res://infected.gd").new()
+# district.gd is the only environment builder; infected.gd is the only enemy mesh builder.
 
 func _ready():
 	rng.seed=372
@@ -432,7 +436,9 @@ func _process(dt):
 			e.goal=district.waypoint(n.position,Vector3(player.x,0,player.z)); e.route=.42
 		var travel=(e.goal-n.position).normalized()
 		var start_pos=n.position
-		if travel.length_squared()>.01: n.rotation.y=lerp_angle(n.rotation.y,atan2(travel.x,travel.z),minf(1.,dt*9.))
+		if travel.length_squared()>.01:
+			# +Z is the authored face axis for both infected.gd builders.
+			n.rotation.y=lerp_angle(n.rotation.y,face_forward(travel),minf(1.,dt*9.))
 		e.stun-=dt
 		if d.length()>1.15 and e.stun<=0: n.position=district.slide(n.position,travel*dt*e.move_speed)
 		elif d.length()<1.5 and pain<=0: hp-=20 if e.boss else 9; pain=.8
