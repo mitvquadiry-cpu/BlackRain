@@ -131,15 +131,16 @@ func _ready():
 	moon.rotation_degrees=Vector3(-48,-32,0)
 	moon.light_color=Color("97cafa")
 	moon.light_energy=.58
-	moon.shadow_enabled=true
+	moon.shadow_enabled=false # Keep the moving torch shadow; avoid a second city-wide shadow pass.
 	moon.directional_shadow_max_distance=38
 	add_child(moon)
 	var asphalt=ShaderMaterial.new()
 	asphalt.shader=preload("res://road.gdshader")
-	asphalt.set_shader_parameter("surface_tex",load("res://assets/textures/asphalt_albedo.png"))
-	asphalt.set_shader_parameter("surface_normal",load("res://assets/textures/asphalt_normal.png"))
+	asphalt.set_shader_parameter("surface_tex",preload("res://assets/textures/wet.res"))
+	asphalt.set_shader_parameter("surface_normal",preload("res://assets/textures/road_relief.res"))
 	district.build(self,asphalt)
 	var concrete=mats.stone
+	concrete.albedo_texture=preload("res://assets/textures/masonry.res"); concrete.uv1_triplanar=true; concrete.uv1_world_triplanar=true; concrete.uv1_scale=Vector3.ONE*.24
 	var iron=mats.iron
 	var glass=mats.panes
 	var warm=mats.amber
@@ -497,8 +498,13 @@ func _process(dt):
 		for i in 2:
 			var phase=(a if i==0 else -a*gait)+sin(e.phase*.5+i*1.7)*.08*weight
 			var drag=1.-e.limp if i==e.weak else 1.
-			e.legs[i].rotation.x=phase*.52*drag
-			e.knees[i].rotation.x=.09+.72*maxf(-phase,0.)*drag
+			# Solve the hip and knee together: a low, long stance followed by a short lifted recovery.
+			var cycle=fposmod(e.phase/TAU+.5*i,1.); var swing=clampf((cycle-.60)/.40,0,1)
+			var foot_z=(lerpf(.21,-.21,cycle/.60) if cycle<.60 else lerpf(-.21,.21,smoothstep(0,1,swing)))*weight*drag
+			var drop=.788-.108*sin(PI*swing)*weight*drag+.010*cos(e.phase*2.)*weight
+			var knee_angle=acos(clampf((foot_z*foot_z+drop*drop-.422*.422-.417*.417)/(2.*.422*.417),-1,1))
+			e.legs[i].rotation.x=-atan2(foot_z,drop)-atan2(.417*sin(knee_angle),.422+.417*cos(knee_angle))
+			e.knees[i].rotation.x=knee_angle
 			e.arms[i].rotation.x=lerpf(-.24-phase*.39,-1.64,reach)
 			e.arms[i].rotation.z=(1 if i==1 else -1)*(.09+.24*reach-.31*bite)
 			e.elbows[i].rotation.x=lerpf(-.27-.3*maxf(-phase,0.),-.36-.56*bite,reach)
