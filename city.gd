@@ -42,6 +42,13 @@ var corpses: Array = []
 var hit_flash = 0.0
 var gun_home = Vector3(.30,-.30,-.54)
 var shot_fx: Array = []
+var audio_pool=[]
+var enemy_spawn_count=0
+var weapon_capacity=[15,36,8]
+var weapon_damage=[3,2,8]
+var weapon_delay=[.34,.115,.78]
+var reloading=false
+var weapon_parts: Array = []
 
 func mat(key:String, color:Color, metallic=0.0, rough=.6, emission=0.0):
 	if mats.has(key): return mats[key]
@@ -82,6 +89,8 @@ var anatomy=preload("res://infected.gd").new()
 
 func _ready():
 	rng.seed=372
+	for i in 8:
+		var a=AudioStreamPlayer3D.new(); a.max_distance=38; a.unit_size=8; a.volume_db=-4; add_child(a); audio_pool.append(a)
 	read_save()
 	var world=WorldEnvironment.new()
 	var env=Environment.new()
@@ -134,6 +143,7 @@ func _ready():
 	var flash_mesh=SphereMesh.new(); flash_mesh.radius=.10; flash_mesh.height=.20
 	var flash_obj=mesh(gun,flash_mesh,Vector3(0,.01,-.59),flash); flash_obj.scale=Vector3(.8,.8,1.9); flash_obj.visible=false
 	gun.set_meta("flash",flash_obj)
+	weapon_parts = [gun.get_child(0), gun.get_child(1), gun.get_child(2), gun.get_child(3), gun.get_child(4), gun.get_child(5), gun.get_child(6), gun.get_child(7)]
 	gun.add_child(muzzle)
 	muzzle.position=Vector3(0,.01,-.57)
 	muzzle.omni_range=4
@@ -219,8 +229,9 @@ func start_wave():
 	player=Vector3(0,1.65,16)
 	yaw=0
 	pitch=0
-	ammo=maxi(ammo,22)
+	ammo=maxi(ammo,weapon_capacity[slot])
 	cam.position=player
+	configure_weapon()
 
 func option(v,title,action,disabled=false):
 	var b=Button.new()
@@ -265,8 +276,18 @@ func buy(i,cost):
 	coins-=cost
 	if tiers[i]==0 or slot==i: tiers[i]+=1
 	slot=i
+	configure_weapon()
 	persist()
 	menu()
+
+func configure_weapon():
+	# Distinct silhouettes and accents for sidearm, burst carbine and heavy scattergun.
+	var scales = [Vector3(.82,.92,.82), Vector3(1.18,.78,1.12), Vector3(1.32,1.12,1.42)]
+	var colors = [Color("aebac0"), Color("6bc0b8"), Color("d58a5c")]
+	for i in weapon_parts.size():
+		var part: MeshInstance3D = weapon_parts[i]
+		part.scale = scales[slot]
+		if i in [0,2,3,4]: part.material_override = mat("weapon_"+str(slot),colors[slot],.65,.3)
 
 func _capsule(parent: Node3D, pos: Vector3, height: float, radius: float, material: Material) -> MeshInstance3D:
 	var shape = CapsuleMesh.new()
@@ -292,86 +313,28 @@ func spawn():
 		if district.street(q): n.position=q; break
 	if n.position==Vector3.ZERO: n.position=district.corners(p)[0]
 	var body=Node3D.new(); n.add_child(body)
-	var e=anatomy.build(body,rng.randf()<.42)
+	var kind=-1
+	if boss: kind=1
+	elif stage>=2 and rng.randf()<.32: kind=rng.randi_range(0,2)
+	var e=anatomy.build(body,rng.randf()<.42) if kind<0 else anatomy.build_mutant(body,kind)
 	if boss: n.scale=Vector3.ONE*1.4
-	var life=3+mini(stage/4,8)+(18 if boss else 0)
-	e.merge({"node":n,"body":body,"hp":life,"boss":boss,"phase":rng.randf()*6,"stun":0.,"dead":false,"death":0.,"route":0.,"goal":p})
+	var life=(3+mini(stage/4,8)+(18 if boss else 0)) if kind<0 else [5,25,15][kind]+stage/3
+	e.merge({"node":n,"body":body,"hp":life,"boss":boss,"phase":rng.randf()*6,"stun":0.,"dead":false,"death":0.,"route":0.,"goal":p,"kind":kind,"move_speed":([2.45,1.05,1.55][kind] if kind>=0 else (1.28+minf(stage*.07,.8)) )})
+	if kind>=0 or rng.randf()<.20: play_sound("mutant_growl" if kind>=0 else "zombie_growl",n.global_position)
 	enemies.append(e); remaining-=1
 
-func _obsolete_model(n,boss):
-	var z=clampf(player.z+12.,-41,41)
-	n.position=Vector3(rng.randf_range(-5.8,5.8),0,z)
-	var female=rng.randf()<.42
-	var mustache=rng.randf()<.32
-	var skin=mat("skin",Color("998d7b"),0,.88)
-	var coat=mat("coat",Color("343b39"),.04,.91)
-	var pants=mat("pants",Color("232e35"),.05,.86)
-	var hair=mat("hair",Color("302b27"),0,.95)
-	var socket=mat("socket",Color("292622"),0,.95)
-	var iris=mat("iris",Color("4b382c"),0,.55)
-	var lip=mat("lip",Color("684c42"),0,.82)
-	var body=Node3D.new(); n.add_child(body)
-	# Human scale: crown ~2.02m; torso and limbs form one continuous silhouette.
-	var torso_w=.43 if female else .46
-	var torso=_capsule(body,Vector3(0,1.25,0),.92,torso_w,coat)
-	torso.scale=Vector3(.88,1,.72)
-	if female: flesh(body,Vector3(0,1.42,.12),Vector3(.39,.18,.12),coat)
-	# Neck overlaps chest and skull; tapered head with jaw integrated into the same shell.
-	_capsule(body,Vector3(0,1.78,0),.31,.145,skin)
-	var skull=_capsule(body,Vector3(0,1.99,.015),.43,.235,skin)
-	skull.scale=Vector3(.91,1,.83)
-	# Slightly tapered lower face/jaw is embedded in the skull volume.
-	flesh(body,Vector3(0,1.84,.055),Vector3(.175,.145,.16),skin)
-	for side in [-1,1]:
-		# Ears at temple height, shallow and attached to head sides.
-		flesh(body,Vector3(side*.224,1.96,0),Vector3(.043,.078,.055),skin)
-		# Eyes remain dark, subdued and embedded on front plane.
-		flesh(body,Vector3(side*.086,2.005,.198),Vector3(.057,.032,.018),socket)
-		flesh(body,Vector3(side*.086,2.005,.213),Vector3(.019,.019,.009),iris)
-		# Brow follows the eye line; nose bridge and tip sit on the facial centerline.
-		flesh(body,Vector3(side*.086,2.055,.188),Vector3(.071,.018,.018),hair)
-	# Nose bridge is tucked into facial surface; nostrils are tiny subdued accents.
-	flesh(body,Vector3(0,1.967,.222),Vector3(.034,.067,.032),skin)
-	flesh(body,Vector3(0,1.925,.239),Vector3(.043,.027,.028),skin)
-	for side in [-1,1]: flesh(body,Vector3(side*.022,1.916,.254),Vector3(.008,.006,.004),socket)
-	# Closed mouth sits directly below nose; facial parts overlap the head shell.
-	flesh(body,Vector3(0,1.875,.207),Vector3(.052,.012,.012),lip)
-	if mustache:
-		for side in [-1,1]:
-			var curl=flesh(body,Vector3(side*.037,1.892,.222),Vector3(.048,.017,.014),hair)
-			curl.rotation.z=side*-.18
-	# Four limbs, rooted at shoulder and pelvis; each arm has upper/lower segment and one hand.
-	var arms=[]; var legs=[]; var hands=[]
-	for side in [-1,1]:
-		var shoulder=Node3D.new(); body.add_child(shoulder)
-		shoulder.position=Vector3(side*(torso_w*.79),1.61,0)
-		_capsule(shoulder,Vector3(side*.045,-.205,0),.46,.105,coat)
-		var elbow=Node3D.new(); shoulder.add_child(elbow); elbow.position=Vector3(side*.06,-.43,.015)
-		_capsule(elbow,Vector3(side*.012,-.19,.025),.43,.076,skin)
-		var hand=Node3D.new(); elbow.add_child(hand); hand.position=Vector3(side*.01,-.405,.055)
-		flesh(hand,Vector3.ZERO,Vector3(.058,.075,.033),skin)
-		for finger in range(4): _capsule(hand,Vector3(side*.02+(finger-1.5)*.022,-.073,.005),.075,.009,skin)
-		arms.append(shoulder); hands.append(hand)
-		var hip=Node3D.new(); body.add_child(hip); hip.position=Vector3(side*.17,.91,0)
-		_capsule(hip,Vector3(0,-.36,0),.76,.135,pants)
-		_capsule(hip,Vector3(0,-.78,.065),.29,.08,pants)
-		box(hip,Vector3(0,-.91,.12),Vector3(.18,.105,.30),pants)
-		legs.append(hip)
-	# Structural checks guard against accidental duplicates/regressions.
-	assert(arms.size()==2 and hands.size()==2 and legs.size()==2)
-	assert(skull.position.distance_to(Vector3(0,1.99,.015)) < .001)
-	assert(body.get_child_count() > 0)
-	if boss:
-		n.scale=Vector3(1.55,1.45,1.5)
-		for i in 4: flesh(body,Vector3(-.24+i*.16,1.48,.28),Vector3(.055,.055,.035),iris)
-	var life=3+mini(stage/4,8)+(18 if boss else 0)
-	enemies.append({"node":n,"body":body,"legs":legs,"arms":arms,"hands":hands,"hp":life,"boss":boss,"phase":rng.randf()*6,"stun":0.0,"dead":false,"death":0.0,"health_max":life})
-	remaining-=1
+func play_sound(key:String, at:Vector3):
+	var stream=load("res://audio/"+key+".wav")
+	if stream==null: return
+	for a in audio_pool:
+		if not a.playing:
+			a.stream=stream; a.global_position=at; a.play(); return
 
 func shoot():
 	var melee=ammo<=0
-	cd=1.0 if melee else [.34,.14,.83][slot]
+	cd=1.0 if melee else weapon_delay[slot]
 	if not melee: ammo-=1
+	if not melee: play_sound(["shot_sidearm","shot_burst","shot_heavy"][slot],cam.global_position)
 	muzzle.light_energy=0 if melee else 2.4
 	gun.get_meta("flash").visible=not melee
 	gun.position.z=-.39
@@ -391,12 +354,13 @@ func shoot():
 			if dist>0 and dist<best_d and (not melee or dist<2.2) and (offset-forward*dist).length()<radius:
 				best=e; best_d=dist; headshot=head
 	if best!=null:
-		best.hp-=(2 if melee else ([2,1,6][slot]+tiers[slot]-1))*(2 if headshot else 1)
+		best.hp-=(2 if melee else (weapon_damage[slot]+tiers[slot]-1))*(2 if headshot else 1)
+		play_sound("enemy_hit",best.node.global_position)
 		best.stun=.2
 		spawn_blood(best.node.position+Vector3.UP*(1.35 if headshot else 1.0),cam.global_basis.z)
 		if best.hp<=0 and not best.dead:
 			coins+=32 if best.boss else 7
-			best.dead=true; best.death=0.0; best.node.set_meta("corpse",true); corpses.append(best.node); kills+=1
+			best.dead=true; best.death=0.0; play_sound("enemy_death",best.node.global_position); best.node.set_meta("corpse",true); corpses.append(best.node); kills+=1
 			persist()
 
 func spawn_blood(origin:Vector3, direction:Vector3):
@@ -439,6 +403,8 @@ func _process(dt):
 	cd-=dt
 	delay-=dt
 	pain-=dt
+	if Input.is_key_pressed(KEY_R) and not reloading and ammo<weapon_capacity[slot]:
+		reloading=true; cd=maxf(cd,1.05); get_tree().create_timer(1.05).timeout.connect(func(): ammo=weapon_capacity[slot]; reloading=false)
 	var axis=stick+Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	yaw+=(int(Input.is_key_pressed(KEY_LEFT))-int(Input.is_key_pressed(KEY_RIGHT)))*dt*2.2
 	pitch=clampf(pitch+(int(Input.is_key_pressed(KEY_UP))-int(Input.is_key_pressed(KEY_DOWN)))*dt*1.5,-1.2,1.2)
@@ -468,7 +434,7 @@ func _process(dt):
 		var start_pos=n.position
 		if travel.length_squared()>.01: n.rotation.y=lerp_angle(n.rotation.y,atan2(travel.x,travel.z),minf(1.,dt*9.))
 		e.stun-=dt
-		if d.length()>1.15 and e.stun<=0: n.position=district.slide(n.position,travel*dt*(1.28+minf(stage*.07,.8)))
+		if d.length()>1.15 and e.stun<=0: n.position=district.slide(n.position,travel*dt*e.move_speed)
 		elif d.length()<1.5 and pain<=0: hp-=20 if e.boss else 9; pain=.8
 		var dist=start_pos.distance_to(n.position); var weight=clampf(dist/maxf(dt,.0001),0,1)
 		e.phase+=dist*5.3*e.stride
@@ -489,7 +455,7 @@ func _process(dt):
 		rain.multimesh.set_instance_transform(i,Transform3D(basis,p))
 	for l in lamps: l.visible=l.position.distance_squared_to(player)<520
 	_update_blood(dt)
-	gun.rotation.x=sin(clock*18.0)*.012+hit_flash
+	gun.rotation.x=sin(clock*18.0)*.012+hit_flash+(0.055 if cd>weapon_delay[slot]*.65 else 0.0)
 	hit_flash=lerpf(hit_flash,0.0,dt*8.0)
 	hud.text="SECTOR %02d    HP %03d    %s    %d RDS    %d CR\nHOSTILES   %02d" % [stage,maxi(hp,0),names[slot],ammo,coins,remaining+enemies.size()]
 	hud.modulate=Color("ff6e68") if pain>.5 else Color("d1e3e9")

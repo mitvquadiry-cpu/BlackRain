@@ -75,6 +75,13 @@ func build(game,asphalt):
 							block(p+Vector3(offset,level*2.8,dz*6.39),Vector3(2.4,1.12,.12),col if rng.randf()<.19 else dark)
 					block(p+Vector3(dx*6.4,2.55,0),Vector3(.85,.23,8),steel); block(p+Vector3(0,2.66,dz*6.43),Vector3(7,.24,.2),col)
 					block(p+Vector3(1,h+.64,-2),Vector3(3.2,1.28,2.4),steel)
+					# Shared rooftop HVAC boxes, parapets and projecting shop awnings.
+					block(p+Vector3(-2,h+.35,2),Vector3(2.4,.7,2.1),rust)
+					block(p+Vector3(0,h+.78,2),Vector3(2.55,.12,2.2),steel)
+					block(p+Vector3(0,h+.15,6.28),Vector3(13,.22,.28),brick)
+					if h>=5.6:
+						block(p+Vector3(0,2.0,dz*7.18),Vector3(10,.12,1.15),col)
+						for post in [-4.7,4.7]: block(p+Vector3(post,1.3,dz*6.75),Vector3(.12,1.4,.12),steel)
 	for x in range(-2,3):
 		for z in range(-2,3):
 			var p=Vector3(x*CELL,0,z*CELL); var col=neon[posmod(x+2*z,3)]
