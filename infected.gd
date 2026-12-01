@@ -53,6 +53,31 @@ func oval(parent,key,p,w,h,d,col):
 		var t=PI*j/10; rows.append(Vector4(-cos(t)*h,maxf(.0001,sin(t)*w),maxf(.0001,sin(t)*d),0))
 	return shell(parent,key,p,rows,col,"",16)
 
+func hair_layers(head,style,tone):
+	# One cached mesh of overlapping tapered locks, following the skull toward the nape.
+	var key="locks%d_%d"%[style,tone]
+	if not cache.has(key):
+		var st=SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var strand_rng=RandomNumberGenerator.new(); strand_rng.seed=603+style
+		var base=[Color("332823"),Color("4d392b"),Color("514b47"),Color("282626")][tone]
+		for j in 56:
+			var ang=j*2.39996; var front=maxf(0,cos(ang)); var start=strand_rng.randf_range(.19,.89); var tip=1.92-.70*front+strand_rng.randf_range(-.13,.13); var width=strand_rng.randf_range(.08,.19)
+			var rows=[]; var col=base.lightened(strand_rng.randf_range(0,.12))
+			for k in 6:
+				var t=k/5.; var lat=lerpf(start,tip,t); var lon=ang+t*[.24,-.48,.15,.52][style]; var row=[]
+				for b in [-1,0,1]:
+					var theta=lon+b*width*(1.-.96*t*t); var ridge=.004 if b==0 else 0.; var tail=maxf(0,t-.52)*(1.-front)
+					row.append(Vector3(sin(theta)*(.094+ridge)*sin(lat),.124+.127*cos(lat)-tail*[.018,.075,.19,.05][style],-.008+cos(theta)*(.107+ridge)*sin(lat)))
+				rows.append(row)
+			for k in 5:
+				for b in 2:
+					for idx in [[k,b],[k,b+1],[k+1,b],[k+1,b],[k,b+1],[k+1,b+1]]:
+						st.set_color(col if idx[1]==1 else col.darkened(.26)); st.add_vertex(rows[idx[0]][idx[1]])
+		st.generate_normals(); cache[key]=st.commit()
+	if not cache.has("lockmat"):
+		var m=paint.duplicate(); m.cull_mode=BaseMaterial3D.CULL_DISABLED; cache.lockmat=m
+	var locks=MeshInstance3D.new(); locks.mesh=cache[key]; locks.material_override=cache.lockmat; head.add_child(locks)
+
 func build(body,female):
 	var v=randi()%4; var id=("f" if female else "m")+str(v); var shoulder=.192 if female else .219; var hip=.166 if female else .155
 	if stain_bag.is_empty():
@@ -61,6 +86,16 @@ func build(body,female):
 	var spot=stain_bag.pop_back(); previous_stain=spot; var area=stains[spot][0]; var sm=spot if area=="shirt" else ""
 	var skin=["a59887","9a8979","877767","b1a190"][v]; var cloth=cloth_patterns[(v+randi_range(0,2))%cloth_patterns.size()]; var trouser="54545a"; var hair="342b29"; var whiskers=not female and randf()<.52
 	var hair_style=randi()%4
+	body.scale=Vector3(randf_range(.91,1.12),randf_range(.94,1.06),randf_range(.92,1.14))
+	# Distinct uniforms: belted ward gown or utility shirt with breast pockets.
+	if v%2==0:
+		profile(body,"gown"+id,Vector3.ZERO,[[.64,.191,.128,.002],[.69,.19,.127,.002],[.88,.184,.124,.001],[1.045,.155,.121,0]],cloth)
+		profile(body,"tie"+id,Vector3.ZERO,[[1.035,.159,.123,0],[1.064,.158,.123,0]],Color(cloth).darkened(.34))
+	else:
+		for side in [-1,1]:
+			var pocket=BoxMesh.new(); pocket.size=Vector3(.077,.079,.012); var piece=MeshInstance3D.new(); piece.mesh=pocket; body.add_child(piece); piece.position=Vector3(side*.091,1.31,.133); piece.rotation.y=side*.33
+			if not cache.has("canvas"): var m=StandardMaterial3D.new(); m.albedo_color=Color("514941"); m.roughness=.96; cache.canvas=m
+			piece.material_override=cache.canvas
 	profile(body,"shirt"+id+str(sm),Vector3.ZERO,[[.81,.12,.087,0],[.86,hip,.112,0],[.97,hip+.01,.122,0],[1.07,hip-.02,.11,0],[1.20,shoulder-.026,.126,.004],[1.34,shoulder,.135,.009],[1.425,shoulder+.008,.115,.003],[1.455,shoulder-.025,.093,0],[1.49,.078,.082,0]],cloth,sm,44)
 	# Low-cost garment construction details: hem, shoulder seams and two irregular tears.
 	for side in [-1,1]:
@@ -79,7 +114,8 @@ func build(body,female):
 	if not cache.has("skin_mat"+str(v)):
 		var skin_mat=StandardMaterial3D.new(); skin_mat.albedo_texture=preload("res://assets/patient/patient.jpg"); skin_mat.albedo_color=[Color.WHITE,Color("d5c7bb"),Color("c0ad9d"),Color("ebd2c3")][v]; skin_mat.roughness=.92; cache["skin_mat"+str(v)]=skin_mat
 	face.material_override=cache["skin_mat"+str(v)]
-	if not whiskers:
+	if hair_style!=0 or not whiskers:
+		hair_layers(head,hair_style,v)
 		var cap=MeshInstance3D.new(); cap.mesh=preload("res://assets/patient/hair.obj"); head.add_child(cap)
 		if not cache.has("hair_mat"):
 			var hm=StandardMaterial3D.new(); hm.albedo_color=Color("352d27"); hm.roughness=.91; hm.cull_mode=BaseMaterial3D.CULL_DISABLED; cache["hair_mat"]=hm
@@ -98,6 +134,8 @@ func build(body,female):
 		profile(el,"forearm"+str(v),Vector3.ZERO,[[-.247,.031,.025,0],[-.21,.034,.029,0],[-.12,.042,.039,0],[-.057,.051,.047,0],[-.012,.047,.045,0],[.028,.033,.032,0]],skin)
 		var hand=joint(el,Vector3(0,-.238,0)); hands.append(hand); oval(hand,"palm"+str(v),Vector3(0,-.054,.003),.031,.073,.022,skin)
 		oval(hand,"thumb"+str(v),Vector3(-s*.028,-.054,.013),.012,.038,.013,skin).rotation.z=-s*.24
+		for finger in 4:
+			var digit=oval(hand,"digit%d_%d"%[v,finger],Vector3((finger-1.5)*.013,-.116,.010),.007,.032-absf(finger-1)*.004,.008,skin); digit.rotation.x=-.32
 		var leg=joint(body,Vector3(s*.088,.91,0)); legs.append(leg)
 		profile(leg,"thigh"+str(thigh),Vector3.ZERO,[[-.449,.055,.064,0],[-.39,.061,.065,0],[-.24,.077,.079,0],[-.11,.087,.094,0],[.026,.084,.094,0]],trouser,thigh)
 		var knee=joint(leg,Vector3(0,-.422,0)); knees.append(knee)

@@ -1,6 +1,6 @@
 config_version=5
 [application]
-boot_splash/image="res://assets/nightwatch.png"
+boot_splash/image="res://assets/ward_title.png"
 boot_splash/bg_color=Color(0.024, 0.035, 0.051, 1)
 boot_splash/fullsize=true
 config/icon="res://assets/quarantine-icon.png"

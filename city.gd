@@ -1,5 +1,7 @@
 extends Node3D
 
+var holder:Node3D
+var voice_delay:=0.0
 var rng = RandomNumberGenerator.new()
 var cam = Camera3D.new()
 var gun = Node3D.new()
@@ -229,6 +231,7 @@ func persist():
 	cfg.save("user://district.cfg")
 
 func start_wave():
+	holder=null
 	for e in enemies: e.node.queue_free()
 	enemies.clear(); corpses.clear()
 	remaining=5+mini(stage,19)
@@ -329,6 +332,7 @@ func spawn():
 	var life=(3+mini(stage/4,8)+(18 if boss else 0)) if kind<0 else [5,25,15][kind]+stage/3
 	e.merge({"node":n,"body":body,"hp":life,"boss":boss,"phase":rng.randf()*6,"stun":0.,"dead":false,"death":0.,"route":0.,"goal":p,"kind":kind,"move_speed":([2.45,1.05,1.55][kind] if kind>=0 else (1.28+minf(stage*.07,.8)) )})
 	if kind>=0 or rng.randf()<.20: play_sound("mutant_growl" if kind>=0 else "zombie_growl",n.global_position)
+	e.merge({"attack":0.,"rest":0.,"bit":false,"limp":rng.randf_range(.18,.49),"weak":rng.randi_range(0,1),"voice":rng.randf_range(0.2,2.2)})
 	enemies.append(e); remaining-=1
 
 func play_sound(key:String, at:Vector3):
@@ -364,7 +368,8 @@ func shoot():
 	if best!=null:
 		best.hp-=(2 if melee else (weapon_damage[slot]+tiers[slot]-1))*(2 if headshot else 1)
 		play_sound("enemy_hit",best.node.global_position)
-		best.stun=.2
+		best.stun=.2; best.attack=0.; best.rest=.62
+		if holder==best.node: holder=null
 		spawn_blood(best.node.position+Vector3.UP*(1.35 if headshot else 1.0),cam.global_basis.z)
 		if best.hp<=0 and not best.dead:
 			coins+=32 if best.boss else 7
@@ -422,7 +427,8 @@ func _process(dt):
 	yaw+=(int(Input.is_key_pressed(KEY_LEFT))-int(Input.is_key_pressed(KEY_RIGHT)))*dt*2.2
 	pitch=clampf(pitch+(int(Input.is_key_pressed(KEY_UP))-int(Input.is_key_pressed(KEY_DOWN)))*dt*1.5,-1.2,1.2)
 	axis=axis.limit_length(1.)
-	player=district.slide(player,Vector3(axis.x,0,axis.y).rotated(Vector3.UP,yaw)*dt*4)
+	voice_delay-=dt
+	player=district.slide(player,Vector3(axis.x,0,axis.y).rotated(Vector3.UP,yaw)*dt*(.28 if holder!=null else 4.0))
 	cam.position=player+Vector3.UP*sin(clock*11)*.035*axis.length()
 	cam.rotation=Vector3(pitch,yaw,0)
 	gun.position.z=lerpf(gun.position.z,-.46,minf(dt*13,1))
@@ -448,21 +454,43 @@ func _process(dt):
 		if travel.length_squared()>.01:
 			# +Z is the authored face axis for both infected.gd builders.
 			n.rotation.y=lerp_angle(n.rotation.y,face_forward(travel),minf(1.,dt*9.))
-		e.stun-=dt
-		if d.length()>1.15 and e.stun<=0: n.position=district.slide(n.position,travel*dt*e.move_speed)
-		elif d.length()<1.5 and pain<=0: hp-=20 if e.boss else 9; pain=.8
-		var dist=start_pos.distance_to(n.position); var weight=clampf(dist/maxf(dt,.0001),0,1)
+		e.stun-=dt; e.rest-=dt; e.voice-=dt
+		var near=d.length(); var clear=near<1.25 and district.clear(player,n.position)
+		if near<9 and e.voice<=0 and voice_delay<=0 and e.attack==0:
+			play_sound("ragged_inhale" if near<4 else "throat_call",n.position+Vector3.UP*1.5); e.voice=rng.randf_range(3.5,7.); voice_delay=1.35
+		if e.attack==0 and clear and e.rest<=0 and holder==null and e.stun<=0: e.attack=.001; e.bit=false
+		var reach=0.; var bite=0.
+		if e.attack>0:
+			e.attack+=dt
+			if not clear or (holder!=null and holder!=n): e.attack=0.; e.rest=.65
+			else:
+				n.rotation.y=lerp_angle(n.rotation.y,face_forward(d),minf(dt*14,1))
+				if near>.46: n.position=district.slide(n.position,d.normalized()*minf(near-.46,2.1*dt))
+				reach=smoothstep(0,.36,e.attack)*(1.-smoothstep(1.04,1.4,e.attack)); bite=smoothstep(.45,.75,e.attack)*(1.-smoothstep(.83,1.1,e.attack))
+				if e.attack>=.4 and e.attack<1.05 and near<.69: holder=n
+				if holder==n and e.attack>=.74 and not e.bit:
+					e.bit=true; hp-=20 if e.boss else 9; pain=.8; play_sound("bite_snap",player)
+				if e.attack>=1.05 and holder==n: holder=null
+				if e.attack>=1.4: e.attack=0.; e.rest=1.2
+		elif near>.62 and e.stun<=0:
+			var hitch=1.-e.limp*maxf(0.,sin(e.phase+(PI if e.weak==0 else 0.)))
+			n.position=district.slide(n.position,travel*dt*e.move_speed*hitch)
+		var dist=start_pos.distance_to(n.position); var weight=clampf(dist/maxf(dt,.0001),0,1)*(1.-reach)
 		e.phase+=dist*5.3*e.stride
 		var gait=float(e.get("gait",1.0)); var a=sin(e.phase)*weight; var wobble=sin(e.phase*.43+e.get("hip",0.0))*e.roll*weight
 		# Uneven stride timing, planted knee bends and counter-swinging shoulders sell weight.
 		for i in 2:
 			var phase=(a if i==0 else -a*gait)+sin(e.phase*.5+i*1.7)*.08*weight
-			e.legs[i].rotation.x=phase*.48
-			e.knees[i].rotation.x=.08+.68*maxf(-phase,0.)
-			e.arms[i].rotation.x=-.19-phase*.34
-			e.elbows[i].rotation.x=-.25-.28*maxf(-phase,0.)
-		e.head.rotation.z=-wobble*.72; e.head.rotation.x=.09+.045*cos(e.phase*.91)*weight
-		e.body.position=Vector3(.014*a,.012*absf(a),0)
+			var drag=1.-e.limp if i==e.weak else 1.
+			e.legs[i].rotation.x=phase*.52*drag
+			e.knees[i].rotation.x=.09+.72*maxf(-phase,0.)*drag
+			e.arms[i].rotation.x=lerpf(-.24-phase*.39,-1.64,reach)
+			e.arms[i].rotation.z=(1 if i==1 else -1)*(.09+.24*reach-.31*bite)
+			e.elbows[i].rotation.x=lerpf(-.27-.3*maxf(-phase,0.),-.36-.56*bite,reach)
+			e.hands[i].rotation.x=.25*reach
+		e.head.rotation.z=-wobble*.72+.16*bite; e.head.rotation.x=.09+.045*cos(e.phase*.91)*weight+.29*bite
+		e.body.position=Vector3(.026*a,-.008-.019*absf(a)-.032*bite,.16*bite)
+		e.body.rotation.x=.045+.045*weight-.12*bite
 		e.body.rotation.z=.035*a+wobble+.24*maxf(0,e.stun)
 	var basis=Basis(Vector3.FORWARD,.12)
 	rain.position=Vector3(player.x,0,player.z)
