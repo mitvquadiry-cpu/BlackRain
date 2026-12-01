@@ -43,6 +43,9 @@ var hit_flash = 0.0
 var gun_home = Vector3(.30,-.30,-.54)
 var shot_fx: Array = []
 var audio_pool=[]
+var ambient_player: AudioStreamPlayer
+var ambient_clock:=0.0
+var moan_clock:=4.0
 var enemy_spawn_count=0
 var weapon_capacity=[15,36,8]
 var weapon_damage=[3,2,8]
@@ -93,8 +96,10 @@ var anatomy=preload("res://infected.gd").new()
 
 func _ready():
 	rng.seed=372
+	# Synthesized layers are authored as original in-project ambience: low wind plus sparse positional calls.
+	ambient_player=AudioStreamPlayer.new(); ambient_player.stream=load("res://audio/ambient_wind_rumble.wav"); ambient_player.volume_db=-18; ambient_player.autoplay=true; ambient_player.finished.connect(func(): ambient_player.play()); add_child(ambient_player); ambient_player.play()
 	for i in 8:
-		var a=AudioStreamPlayer3D.new(); a.max_distance=38; a.unit_size=8; a.volume_db=-4; add_child(a); audio_pool.append(a)
+		var a=AudioStreamPlayer3D.new(); a.max_distance=42; a.unit_size=7; a.attenuation_model=AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE; a.volume_db=-6; add_child(a); audio_pool.append(a)
 	read_save()
 	var world=WorldEnvironment.new()
 	var env=Environment.new()
@@ -102,10 +107,10 @@ func _ready():
 	env.background_color=Color("263749")
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("b1cbe3")
-	env.ambient_light_energy=.54
+	env.ambient_light_energy=.38
 	env.fog_enabled=true
 	env.fog_light_color=Color("354b5c")
-	env.fog_density=.024
+	env.fog_density=.031
 	env.fog_sky_affect=.28
 	env.glow_enabled=true
 	env.glow_intensity=.38
@@ -116,7 +121,7 @@ func _ready():
 	var moon=DirectionalLight3D.new()
 	moon.rotation_degrees=Vector3(-48,-32,0)
 	moon.light_color=Color("97cafa")
-	moon.light_energy=.72
+	moon.light_energy=.58
 	moon.shadow_enabled=true
 	moon.directional_shadow_max_distance=38
 	add_child(moon)
@@ -404,6 +409,11 @@ func _process(dt):
 	if not active: return
 	dt=minf(.06,dt)
 	clock+=dt
+	ambient_clock+=dt; moan_clock-=dt
+	if moan_clock<=0.0 and enemies.size()>0:
+		moan_clock=rng.randf_range(7.0,13.0)
+		var source=enemies[rng.randi_range(0,enemies.size()-1)]
+		if not source.dead and source.node.global_position.distance_to(player)<32.0: play_sound("distant_moan_"+str(rng.randi_range(1,3)),source.node.global_position)
 	cd-=dt
 	delay-=dt
 	pain-=dt
@@ -444,16 +454,17 @@ func _process(dt):
 		elif d.length()<1.5 and pain<=0: hp-=20 if e.boss else 9; pain=.8
 		var dist=start_pos.distance_to(n.position); var weight=clampf(dist/maxf(dt,.0001),0,1)
 		e.phase+=dist*5.3*e.stride
-		var a=sin(e.phase)*weight; var wobble=sin(e.phase*.43)*e.roll*weight
+		var gait=float(e.get("gait",1.0)); var a=sin(e.phase)*weight; var wobble=sin(e.phase*.43+e.get("hip",0.0))*e.roll*weight
+		# Uneven stride timing, planted knee bends and counter-swinging shoulders sell weight.
 		for i in 2:
-			var phase=a if i==0 else -a
-			e.legs[i].rotation.x=phase*.40
-			e.knees[i].rotation.x=.07+.56*maxf(-phase,0.)
-			e.arms[i].rotation.x=-.22-phase*.27
-			e.elbows[i].rotation.x=-.29-.21*maxf(-phase,0.)
-		e.head.rotation.z=-wobble*.58; e.head.rotation.x=.09+.035*cos(e.phase)*weight
-		e.body.position=Vector3(.027*a,.022*absf(a),0)
-		e.body.rotation.z=.024*a+wobble+.24*maxf(0,e.stun)
+			var phase=(a if i==0 else -a*gait)+sin(e.phase*.5+i*1.7)*.08*weight
+			e.legs[i].rotation.x=phase*.48
+			e.knees[i].rotation.x=.08+.68*maxf(-phase,0.)
+			e.arms[i].rotation.x=-.19-phase*.34
+			e.elbows[i].rotation.x=-.25-.28*maxf(-phase,0.)
+		e.head.rotation.z=-wobble*.72; e.head.rotation.x=.09+.045*cos(e.phase*.91)*weight
+		e.body.position=Vector3(.032*a,.026*absf(a),0)
+		e.body.rotation.z=.035*a+wobble+.24*maxf(0,e.stun)
 	var basis=Basis(Vector3.FORWARD,.12)
 	rain.position=Vector3(player.x,0,player.z)
 	for i in drops.size():

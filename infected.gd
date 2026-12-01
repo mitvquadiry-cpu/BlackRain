@@ -5,6 +5,7 @@ var paint=StandardMaterial3D.new()
 var stains=[["shirt",-.09,1.33,.13,.18],["shirt",.08,1.02,.12,.16],["shirt",.13,1.39,.10,.12],["sleeve-1",0.,-.18,.065,.12],["sleeve1",.01,-.08,.07,.15],["thigh-1",-.02,-.24,.09,.18],["thigh1",.025,-.12,.08,.16],["calf1",0.,-.18,.075,.17],["calf-1",0.,-.08,.07,.16]]
 var stain_bag=[]
 var previous_stain=-1
+var cloth_patterns=[Color("776053"),Color("556961"),Color("69667a"),Color("70674e"),Color("66504e"),Color("4b5b56")]
 func _init():
 	paint.vertex_color_use_as_albedo=true
 	paint.vertex_color_is_srgb=true
@@ -58,9 +59,14 @@ func build(body,female):
 		stain_bag=range(stains.size()); stain_bag.shuffle()
 		if stain_bag.back()==previous_stain: stain_bag.reverse()
 	var spot=stain_bag.pop_back(); previous_stain=spot; var area=stains[spot][0]; var sm=spot if area=="shirt" else ""
-	var skin=["a59887","9a8979","877767","b1a190"][v]; var cloth=["776053","556961","69667a","70674e"][v]; var trouser="54545a"; var hair="342b29"; var whiskers=not female and randf()<.52
+	var skin=["a59887","9a8979","877767","b1a190"][v]; var cloth=cloth_patterns[(v+randi_range(0,2))%cloth_patterns.size()]; var trouser="54545a"; var hair="342b29"; var whiskers=not female and randf()<.52
 	var hair_style=randi()%4
 	profile(body,"shirt"+id+str(sm),Vector3.ZERO,[[.81,.12,.087,0],[.86,hip,.112,0],[.97,hip+.01,.122,0],[1.07,hip-.02,.11,0],[1.20,shoulder-.026,.126,.004],[1.34,shoulder,.135,.009],[1.425,shoulder+.008,.115,.003],[1.455,shoulder-.025,.093,0],[1.49,.078,.082,0]],cloth,sm,44)
+	# Low-cost garment construction details: hem, shoulder seams and two irregular tears.
+	for side in [-1,1]:
+		var seam=oval(body,"seam"+str(side),Vector3(side*shoulder*.78,1.30,.116),.006,.16,.004,Color(cloth).darkened(.22)); seam.rotation.z=side*.08
+	for tear in range(2):
+		var patch=oval(body,"tear"+str(tear),Vector3(randf_range(-.10,.10),randf_range(.92,1.22),.128),.012+randf()*.012,.035+randf()*.025,.003,Color(cloth).darkened(.32)); patch.rotation.z=randf_range(-.5,.5)
 	# Folded collar flanks the neck without swallowing its outline.
 	for s in [-1,1]:
 		var fold=oval(body,"collar"+id,Vector3(s*.054,1.445,.065),.027,.063,.015,Color(cloth).lightened(.12)); fold.rotation.z=-s*.55
@@ -81,10 +87,14 @@ func build(body,female):
 	oval(head,"mouth",Vector3(0,.057,.092),.025,.003,.002,"382322")
 	for s in [-1,1]:
 		oval(head,"ear"+str(v),Vector3(s*.078,.102,-.007),.013,.026,.015,skin)
-		var socket=oval(head,"socket",Vector3(s*.032,.12,.078),.021,.012,.009,"292522"); socket.rotation.y=s*.31
-		var eye=oval(head,"eye",Vector3(s*.032,.12,.085),.011,.004,.002,"706d62"); eye.rotation.y=s*.31
-		oval(head,"iris",Vector3(s*.032,.12,.087),.0035,.0035,.0015,"463c33")
-		oval(head,"brow",Vector3(s*.034,.136,.083),.026,.005,.005,hair).rotation.z=s*.10
+		var socket=oval(head,"socket",Vector3(s*.032,.12,.078),.023,.014,.010,"292522"); socket.rotation.y=s*.31
+		# Recessed, small sclera with lids and offset irises avoid the toy-like stare.
+		var eye=oval(head,"eye",Vector3(s*.032,.12,.086),.013,.0055,.0025,"aaa39a"); eye.rotation.y=s*.31
+		oval(head,"iris",Vector3(s*.032+s*.002,.12,.089),.0042,.0042,.0018,"51473e")
+		oval(head,"pupil",Vector3(s*.032+s*.002,.12,.091),.0016,.0018,.001,"171619")
+		var lid=oval(head,"upper_lid",Vector3(s*.033,.132,.087),.022,.004,.003,"4c3935"); lid.rotation.z=s*.12
+		var lower=oval(head,"lower_lid",Vector3(s*.032,.109,.087),.018,.003,.002,"74524d"); lower.rotation.z=-s*.08
+		oval(head,"brow",Vector3(s*.034,.145,.083),.028,.0055,.005,hair).rotation.z=s*.10
 		if whiskers:
 			# Swept, tapering handlebar strands follow the cheeks and turn up at the tips.
 			var curl=profile(head,"curl"+str(s),Vector3.ZERO,[[0,.005,.004,0],[.013,.007,.006,0],[.034,.006,.005,0],[.052,.005,.004,0],[.071,.003,.003,0],[.083,.0003,.0003,0]],hair)
@@ -112,7 +122,7 @@ func build(body,female):
 		var knee=joint(leg,Vector3(0,-.422,0)); knees.append(knee)
 		profile(knee,"calf"+str(calf),Vector3.ZERO,[[-.405,.044,.049,-.007],[-.27,.047,.055,-.012],[-.15,.062,.071,-.015],[-.065,.061,.065,-.005],[.018,.054,.061,0]],trouser,calf)
 		oval(knee,"boot",Vector3(0,-.417,.039),.06,.061,.128,"353130")
-	return {"stride":randf_range(.89,1.12),"roll":randf_range(.035,.073),"arms":arms,"elbows":elbows,"knees":knees,"legs":legs,"hands":hands,"head":head}
+	return {"stride":randf_range(.89,1.12),"roll":randf_range(.035,.073),"gait":randf_range(.82,1.18),"hip":randf_range(-.04,.04),"arms":arms,"elbows":elbows,"knees":knees,"legs":legs,"hands":hands,"head":head}
 
 func build_mutant(body, kind:int):
 	# Mutants use the same contract as regular infected: local +Z is the face,
@@ -135,7 +145,7 @@ func build_mutant(body, kind:int):
 			var a=joint(body,Vector3(side*.19,.78,0)); arms.append(a); elbows.append(joint(a,Vector3(0,-.28,.03)))
 			oval(a,"crawler_claw",Vector3(side*.02,-.52,.08),.065,.12,.11,bone)
 			var l=joint(body,Vector3(side*.14,.46,0)); legs.append(l); knees.append(joint(l,Vector3(0,-.25,0)))
-		return {"arms":arms,"elbows":elbows,"legs":legs,"knees":knees,"head":body,"stride":1.0,"roll":.05,"mutant":kind,"height":height}
+		return {"arms":arms,"elbows":elbows,"legs":legs,"knees":knees,"head":body,"stride":1.0,"roll":.05,"gait":.72,"hip":.0,"mutant":kind,"height":height}
 
 	# Kind 1/2 is the red humanoid mutant seen in the report.
 	var torso_height=1.06 if kind==1 else 1.12
@@ -166,4 +176,4 @@ func build_mutant(body, kind:int):
 	if kind==1:
 		for side in [-1,1]:
 			var spike=oval(body,"shoulder_spike"+str(side),Vector3(side*.31,1.25,.03),.055,.16,.055,bone); spike.rotation.z=side*.55
-	return {"arms":arms,"elbows":elbows,"legs":legs,"knees":knees,"head":head,"stride":.82 if kind==1 else .72,"roll":.045,"mutant":kind,"height":height}
+	return {"arms":arms,"elbows":elbows,"legs":legs,"knees":knees,"head":head,"stride":.82 if kind==1 else .72,"gait":.68 if kind==1 else .91,"hip":.0,"roll":.045,"mutant":kind,"height":height}
