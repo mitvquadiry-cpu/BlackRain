@@ -92,6 +92,15 @@ func build(game,asphalt):
 				var l=OmniLight3D.new(); l.position=p+Vector3(6,4.65,7.1); l.light_color=col.albedo_color; l.light_energy=1.4; l.omni_range=9; game.add_child(l); game.lamps.append(l)
 			if x in [-2,2]: block(p+Vector3(sign(x)*5.1,.65,0),Vector3(.8,1.3,13.8),stone)
 			if z in [-2,2]: block(p+Vector3(0,.65,sign(z)*5.1),Vector3(13.8,1.3,.8),stone)
+	# A legible street landmark in the starting view; leave the central lane open.
+	var signboard=game.mat("checkpoint_enamel",Color("303d39"),.12,.79)
+	for side in [-1,1]:
+		block(Vector3(side*4.8,2.05,3),Vector3(.18,4.1,.22),steel)
+		block(Vector3(side*4.8,.37,3),Vector3(.95,.74,1.55),stone)
+		block(Vector3(side*4.8,4.95,3),Vector3(.17,.15,.22),neon[0])
+	block(Vector3(0,4.29,3),Vector3(9.85,1.06,.2),signboard)
+	for row in [["DISTRICT HOSPITAL",4.49,.0078],["ISOLATION WARD     /     GATE 09",4.05,.0042]]:
+		var lettering=Label3D.new(); lettering.text=row[0]; lettering.font_size=48; lettering.pixel_size=row[2]; lettering.position=Vector3(0,row[1],3.115); lettering.modulate=Color("d8ccb6"); lettering.outline_size=0; game.add_child(lettering)
 	for bucket in groups.values():
 		for material in bucket:
 			var arr=bucket[material]; var mm=MultiMesh.new(); mm.transform_format=MultiMesh.TRANSFORM_3D; mm.mesh=cube; mm.instance_count=arr.size()

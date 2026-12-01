@@ -136,7 +136,8 @@ func _ready():
 	var warm=mats.amber
 	var ice=mats.blue
 	add_child(cam)
-	cam.fov=74
+	cam.fov=70
+	var torch=SpotLight3D.new(); torch.position=Vector3(.23,-.17,-.20); torch.light_color=Color("ffedcd"); torch.light_energy=4.2; torch.spot_range=23; torch.spot_angle=32; torch.spot_angle_attenuation=1.25; torch.shadow_enabled=true; cam.add_child(torch)
 	cam.add_child(gun)
 	gun.position=gun_home
 	# Detailed low-poly first-person firearm: receiver, barrel, slide, grip, sights and muzzle.
@@ -323,10 +324,8 @@ func spawn():
 	if n.position==Vector3.ZERO: n.position=district.corners(p)[0]
 	var body=Node3D.new(); n.add_child(body)
 	var kind=-1
-	if boss: kind=1
-	elif stage>=2 and rng.randf()<.32: kind=rng.randi_range(0,2)
-	var e=anatomy.build(body,rng.randf()<.42) if kind<0 else anatomy.build_mutant(body,kind)
-	if boss: n.scale=Vector3.ONE*1.4
+	# All waves use infected civilians; a tougher enemy doesn't need giant limbs.
+	var e=anatomy.build(body,rng.randf()<.42)
 	var life=(3+mini(stage/4,8)+(18 if boss else 0)) if kind<0 else [5,25,15][kind]+stage/3
 	e.merge({"node":n,"body":body,"hp":life,"boss":boss,"phase":rng.randf()*6,"stun":0.,"dead":false,"death":0.,"route":0.,"goal":p,"kind":kind,"move_speed":([2.45,1.05,1.55][kind] if kind>=0 else (1.28+minf(stage*.07,.8)) )})
 	if kind>=0 or rng.randf()<.20: play_sound("mutant_growl" if kind>=0 else "zombie_growl",n.global_position)
@@ -463,7 +462,7 @@ func _process(dt):
 			e.arms[i].rotation.x=-.19-phase*.34
 			e.elbows[i].rotation.x=-.25-.28*maxf(-phase,0.)
 		e.head.rotation.z=-wobble*.72; e.head.rotation.x=.09+.045*cos(e.phase*.91)*weight
-		e.body.position=Vector3(.032*a,.026*absf(a),0)
+		e.body.position=Vector3(.014*a,.012*absf(a),0)
 		e.body.rotation.z=.035*a+wobble+.24*maxf(0,e.stun)
 	var basis=Basis(Vector3.FORWARD,.12)
 	rain.position=Vector3(player.x,0,player.z)

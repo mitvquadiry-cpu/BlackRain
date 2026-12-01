@@ -75,39 +75,20 @@ func build(body,female):
 	profile(body,"neck"+str(v),Vector3.ZERO,[[1.45,.08,.078,0],[1.49,.066,.067,.004],[1.55,.054,.059,.014],[1.60,.061,.062,.02]],skin)
 	var head=joint(body,Vector3(0,1.535,.018)); head.rotation.x=.085
 	head.scale=Vector3(randf_range(.86,1.14),randf_range(.92,1.12),randf_range(.94,1.09))
-	profile(head,"face"+str(v),Vector3.ZERO,[[.002,.016,.034,.026],[.014,.033+.007*v,.061,.022],[.048,.058+.005*v,.077,.008],[.083,.078,.091,.003],[.119,.082,.093,0],[.163,.083,.093,-.004],[.197,.077,.084,-.008],[.223,.054,.061,-.009],[.237,.002,.002,-.009]],skin,"face",48)
-	if (not female and hair_style!=0) or female:
-		profile(head,"scalp"+id+str(hair_style),Vector3(0,0,-.006),[[.153,.085,.094,-.004],[.181,.086,.094,-.006],[.207,.074,.084,-.008],[.228,.052,.059,-.01],[.24,.018,.022,-.01]],hair)
-	if hair_style==2 or female and v%2==0: oval(head,"bun",Vector3(0,.15,-.096),.054,.063,.043,hair)
-	if female and hair_style%2==1:
-		for side in [-1,1]:
-			var lock=oval(head,"lock",Vector3(side*.075,.045,-.015),.023,.13,.025,hair); lock.rotation.z=-side*.12
-	profile(head,"nose"+str(v),Vector3(0,0,.08),[[.075,.009,.009,.015],[.082,.014+.004*v,.014,.02],[.09,.015,.019,.023],[.102,.011,.017,.017],[.14,.008,.008,.003]],skin)
-	oval(head,"lip",Vector3(0,.056,.087),.034,.008,.006,"682e31")
-	oval(head,"mouth",Vector3(0,.057,.092),.025,.003,.002,"382322")
+	var face=MeshInstance3D.new(); face.mesh=preload("res://assets/patient/patient.obj"); head.add_child(face)
+	if not cache.has("skin_mat"+str(v)):
+		var skin_mat=StandardMaterial3D.new(); skin_mat.albedo_texture=preload("res://assets/patient/patient.jpg"); skin_mat.albedo_color=[Color.WHITE,Color("d5c7bb"),Color("c0ad9d"),Color("ebd2c3")][v]; skin_mat.roughness=.92; cache["skin_mat"+str(v)]=skin_mat
+	face.material_override=cache["skin_mat"+str(v)]
+	if not whiskers:
+		var cap=MeshInstance3D.new(); cap.mesh=preload("res://assets/patient/hair.obj"); head.add_child(cap)
+		if not cache.has("hair_mat"):
+			var hm=StandardMaterial3D.new(); hm.albedo_color=Color("352d27"); hm.roughness=.91; hm.cull_mode=BaseMaterial3D.CULL_DISABLED; cache["hair_mat"]=hm
+		cap.material_override=cache.hair_mat
+		if female and hair_style%2==1: oval(head,"tied_hair",Vector3(0,.128,-.094),.047,.055,.042,hair)
 	for s in [-1,1]:
-		oval(head,"ear"+str(v),Vector3(s*.078,.102,-.007),.013,.026,.015,skin)
-		var socket=oval(head,"socket",Vector3(s*.032,.12,.078),.023,.014,.010,"292522"); socket.rotation.y=s*.31
-		# Recessed, small sclera with lids and offset irises avoid the toy-like stare.
-		var eye=oval(head,"eye",Vector3(s*.032,.12,.086),.013,.0055,.0025,"aaa39a"); eye.rotation.y=s*.31
-		oval(head,"iris",Vector3(s*.032+s*.002,.12,.089),.0042,.0042,.0018,"51473e")
-		oval(head,"pupil",Vector3(s*.032+s*.002,.12,.091),.0016,.0018,.001,"171619")
-		var lid=oval(head,"upper_lid",Vector3(s*.033,.132,.087),.022,.004,.003,"4c3935"); lid.rotation.z=s*.12
-		var lower=oval(head,"lower_lid",Vector3(s*.032,.109,.087),.018,.003,.002,"74524d"); lower.rotation.z=-s*.08
-		oval(head,"brow",Vector3(s*.034,.145,.083),.028,.0055,.005,hair).rotation.z=s*.10
-		if whiskers:
-			# Swept, tapering handlebar strands follow the cheeks and turn up at the tips.
-			var curl=profile(head,"curl"+str(s),Vector3.ZERO,[[0,.005,.004,0],[.013,.007,.006,0],[.034,.006,.005,0],[.052,.005,.004,0],[.071,.003,.003,0],[.083,.0003,.0003,0]],hair)
-			# Bend the mesh centerline around the cheek and lift the pointed end.
-			var k="bent"+str(s)
-			if not cache.has(k):
-				var arrays=curl.mesh.surface_get_arrays(0); var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]; var normals:PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
-				for j in points.size():
-					var q=points[j]; var t=q.y/.083; var tangent=Vector3(s*.083,-.016*PI*cos(PI*t)+.084*t*t,-.108*t).normalized(); var up=(Vector3.UP-tangent*tangent.y).normalized(); var side=tangent.cross(up); var n=normals[j]
-					points[j]=Vector3(s*(.005+.083*t),.067-.016*sin(t*PI)+.028*t*t*t,.097-.054*t*t)+up*q.x+side*q.z; normals[j]=(up*n.x+tangent*n.y+side*n.z).normalized()
-				arrays[Mesh.ARRAY_VERTEX]=points; arrays[Mesh.ARRAY_NORMAL]=normals
-				var am=ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays); cache[k]=am
-			curl.mesh=cache[k]
+		oval(head,"patient_eye",Vector3(s*.032,.117,.076),.014,.009,.014,"88796d")
+		oval(head,"patient_iris",Vector3(s*.032,.117,.0895),.005,.005,.0015,"362e2b")
+		if whiskers: oval(head,"cropped_stache",Vector3(s*.012,.059,.100),.014,.0038,.003,hair).rotation.z=-s*.12
 	var arms=[]; var elbows=[]; var legs=[]; var knees=[]; var hands=[]
 	for s in [-1,1]:
 		var arm=joint(body,Vector3(s*shoulder,1.415,0)); arm.rotation.z=s*.083; arms.append(arm)
