@@ -78,6 +78,8 @@ func hair_layers(head,style,tone):
 		var m=paint.duplicate(); m.cull_mode=BaseMaterial3D.CULL_DISABLED; cache.lockmat=m
 	var locks=MeshInstance3D.new(); locks.mesh=cache[key]; locks.material_override=cache.lockmat; head.add_child(locks)
 
+var faces=[preload("res://assets/patient/patient.obj"),preload("res://assets/patient/angular.obj"),preload("res://assets/patient/hollow.obj"),preload("res://assets/patient/round.obj")]
+var face_index=0
 func build(body,female):
 	var v=randi()%4; var id=("f" if female else "m")+str(v); var shoulder=.192 if female else .219; var hip=.166 if female else .155
 	if stain_bag.is_empty():
@@ -110,7 +112,7 @@ func build(body,female):
 	profile(body,"neck"+str(v),Vector3.ZERO,[[1.45,.08,.078,0],[1.49,.066,.067,.004],[1.55,.054,.059,.014],[1.60,.061,.062,.02]],skin)
 	var head=joint(body,Vector3(0,1.535,.018)); head.rotation.x=.085
 	head.scale=Vector3(randf_range(.86,1.14),randf_range(.92,1.12),randf_range(.94,1.09))
-	var face=MeshInstance3D.new(); face.mesh=preload("res://assets/patient/patient.obj"); head.add_child(face)
+	var face=MeshInstance3D.new(); face.mesh=faces[face_index%faces.size()]; face_index+=1; head.add_child(face)
 	if not cache.has("skin_mat"+str(v)):
 		var skin_mat=StandardMaterial3D.new(); skin_mat.albedo_texture=preload("res://assets/patient/patient.jpg"); skin_mat.albedo_color=[Color.WHITE,Color("d5c7bb"),Color("c0ad9d"),Color("ebd2c3")][v]; skin_mat.roughness=.92; cache["skin_mat"+str(v)]=skin_mat
 	face.material_override=cache["skin_mat"+str(v)]
@@ -127,7 +129,11 @@ func build(body,female):
 		if whiskers: oval(head,"cropped_stache",Vector3(s*.012,.059,.100),.014,.0038,.003,hair).rotation.z=-s*.12
 	var arms=[]; var elbows=[]; var legs=[]; var knees=[]; var hands=[]
 	for s in [-1,1]:
-		var arm=joint(body,Vector3(s*shoulder,1.415,0)); arm.rotation.z=s*.083; arms.append(arm)
+		# Fixed acromion bridges the clavicle to an inset ball pivot. The rounded
+		# sleeve rotates inside this overlap instead of hinging at the outside edge.
+		var pivot=Vector3(s*(shoulder-.018),1.401,.007)
+		oval(body,"yoke"+id,pivot-Vector3(s*.024,0,0),.083,.063,.089,cloth)
+		var arm=joint(body,pivot); arm.rotation.z=s*.083; arms.append(arm)
 		var sleeve=spot if area=="sleeve"+str(s) else ""; var thigh=spot if area=="thigh"+str(s) else ""; var calf=spot if area=="calf"+str(s) else ""
 		profile(arm,"sleeve"+id+str(sleeve),Vector3.ZERO,[[-.286,.046,.049,0],[-.252,.055,.056,0],[-.18,.061,.064,0],[-.10,.069,.073,0],[-.035,.075,.077,0],[.01,.066,.069,0],[.047,.039,.04,0],[.055,.002,.002,0]],cloth,sleeve)
 		var el=joint(arm,Vector3(0,-.265,0)); elbows.append(el)

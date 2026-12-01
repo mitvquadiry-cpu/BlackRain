@@ -28,7 +28,14 @@ var ammo = 48
 var hp = 100
 var slot = 0
 var tiers = [1,0,0]
-var names = ["VOLT / sidearm","ECHO / burst","HALO / heavy"]
+var names = ["ولت؛ سلاح کمری","اکو؛ رگبار","هالو؛ سلاح سنگین"]
+var teeth=preload("res://bite_mark.gd").new()
+var alley_timer=8.
+var sound_bank={}
+var hud_state=""
+func fa(t:String)->String:
+	for i in 10: t=t.replace(str(i),"۰۱۲۳۴۵۶۷۸۹"[i])
+	return t
 var remaining = 0
 var kills = 0
 var cd = 0.0
@@ -97,7 +104,7 @@ var anatomy=preload("res://infected.gd").new()
 # district.gd is the only environment builder; infected.gd is the only enemy mesh builder.
 
 func _ready():
-	rng.seed=372
+	rng.randomize()
 	# Synthesized layers are authored as original in-project ambience: low wind plus sparse positional calls.
 	ambient_player=AudioStreamPlayer.new(); ambient_player.stream=load("res://audio/ambient_wind_rumble.wav"); ambient_player.volume_db=-18; ambient_player.autoplay=true; ambient_player.finished.connect(func(): ambient_player.play()); add_child(ambient_player); ambient_player.play()
 	for i in 8:
@@ -167,6 +174,7 @@ func _ready():
 	ui.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	controls.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	controls.add_child(teeth); teeth.hide()
 	controls.add_child(hud)
 	hud.position=Vector2(26,17)
 	hud.add_theme_font_size_override("font_size",30)
@@ -178,7 +186,7 @@ func _ready():
 	controls.add_child(hint)
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.position+=Vector2(24,-53)
-	hint.text="LEFT: MOVE     RIGHT: LOOK"
+	hint.text="سمت چپ: حرکت     سمت راست: چرخاندن دوربین"
 	hint.add_theme_font_size_override("font_size",22)
 	var shop_btn=Button.new()
 	controls.add_child(shop_btn)
@@ -186,7 +194,7 @@ func _ready():
 	shop_btn.position+=Vector2(-175,22)
 	shop_btn.size=Vector2(160,64)
 	shop_btn.add_theme_font_size_override("font_size",24)
-	shop_btn.text="SUPPLY"
+	shop_btn.text="تدارکات"
 	shop_btn.pressed.connect(menu)
 	var fire=Button.new()
 	controls.add_child(fire)
@@ -194,7 +202,7 @@ func _ready():
 	fire.position+=Vector2(-218,-128)
 	fire.size=Vector2(196,104)
 	fire.add_theme_font_size_override("font_size",28)
-	fire.text="FIRE"
+	fire.text="شلیک"
 	fire.button_down.connect(func(): fire_id=10)
 	fire.button_up.connect(func(): fire_id=-1)
 	ui.add_child(overlay)
@@ -211,10 +219,11 @@ func make_rain():
 	mm.mesh=m
 	mm.instance_count=190
 	rain.multimesh=mm
-	rain.material_override=mat("rain",Color("76939c"),.1,.5,.18)
+	var rain_mat=ShaderMaterial.new(); rain_mat.shader=preload("res://rain.gdshader"); rain.material_override=rain_mat
+	rain.custom_aabb=AABB(Vector3(-11,-1,-12),Vector3(22,13,24))
 	rain.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(rain)
-	for i in mm.instance_count: drops.append(Vector3(rng.randf_range(-9,9),rng.randf_range(0,10),rng.randf_range(-11,11)))
+	for i in mm.instance_count: mm.set_instance_transform(i,Transform3D(Basis(Vector3.FORWARD,.12),Vector3(rng.randf_range(-9,9),rng.randf_range(0,10),rng.randf_range(-11,11))))
 
 func read_save():
 	var cfg=ConfigFile.new()
@@ -271,19 +280,19 @@ func menu():
 	center.add_child(v)
 	var title=Label.new()
 	v.add_child(title)
-	title.text="B L A C K   R A I N   /   Q U A R A N T I N E"
+	title.text="ممد در شهر زامبی ها ۱   |   منطقهٔ قرنطینه"
 	title.add_theme_font_size_override("font_size",36)
 	var s=Label.new()
 	v.add_child(s)
-	s.text="SECTOR %02d   /   %d CREDITS   /   %d ROUNDS" % [stage,coins,ammo]
-	option(v,"REDEPLOY" if dead else "ENTER DISTRICT",func():
+	s.text=fa("منطقهٔ %d   |   اعتبار: %d   |   فشنگ: %d" % [stage,coins,ammo])
+	option(v,"تلاش دوباره" if dead else "ورود به منطقه",func():
 		if dead: start_wave()
 		overlay.hide(); controls.show(); active=true)
 	for i in 3:
 		var cost=[0,65,130][i] if tiers[i]==0 else (20*tiers[i] if slot==i else 0)
-		var verb="UNLOCK" if tiers[i]==0 else ("UPGRADE" if i==slot else "EQUIP")
-		option(v,"%s   ·   %s   %d CR" % [names[i],verb,cost],buy.bind(i,cost),coins<cost or (slot==i and tiers[i]>=6))
-	option(v,"30 ROUNDS   /   10 CR",func(): coins-=10; ammo+=30; persist(); menu(),coins<10)
+		var verb="آزادسازی" if tiers[i]==0 else ("ارتقا" if i==slot else "تجهیز")
+		option(v,fa("%s   ·   %s   |   %d اعتبار" % [names[i],verb,cost]),buy.bind(i,cost),coins<cost or (slot==i and tiers[i]>=6))
+	option(v,"۳۰ فشنگ   /   ۱۰ اعتبار",func(): coins-=10; ammo+=30; persist(); menu(),coins<10)
 
 func buy(i,cost):
 	coins-=cost
@@ -336,7 +345,8 @@ func spawn():
 	enemies.append(e); remaining-=1
 
 func play_sound(key:String, at:Vector3):
-	var stream=load("res://audio/"+key+".wav")
+	if not sound_bank.has(key): sound_bank[key]=load("res://audio/"+key+".wav")
+	var stream=sound_bank[key]
 	if stream==null: return
 	for a in audio_pool:
 		if not a.playing:
@@ -413,6 +423,11 @@ func _process(dt):
 	if not active: return
 	dt=minf(.06,dt)
 	clock+=dt
+	alley_timer-=dt
+	if alley_timer<=0:
+		alley_timer=rng.randf_range(18,39)
+		var angle=rng.randf_range(-.65,.65) if rng.randf()<.55 else rng.randf_range(-PI,PI)
+		play_sound("alley_"+str(rng.randi_range(0,1)),player+Vector3.BACK.rotated(Vector3.UP,yaw+angle)*rng.randf_range(8,19))
 	ambient_clock+=dt; moan_clock-=dt
 	if moan_clock<=0.0 and enemies.size()>0:
 		moan_clock=rng.randf_range(7.0,13.0)
@@ -469,7 +484,7 @@ func _process(dt):
 				reach=smoothstep(0,.36,e.attack)*(1.-smoothstep(1.04,1.4,e.attack)); bite=smoothstep(.45,.75,e.attack)*(1.-smoothstep(.83,1.1,e.attack))
 				if e.attack>=.4 and e.attack<1.05 and near<.69: holder=n
 				if holder==n and e.attack>=.74 and not e.bit:
-					e.bit=true; hp-=20 if e.boss else 9; pain=.8; play_sound("bite_snap",player)
+					e.bit=true; hp-=20 if e.boss else 9; pain=.8; teeth.mark(); play_sound("bite_snap",player)
 				if e.attack>=1.05 and holder==n: holder=null
 				if e.attack>=1.4: e.attack=0.; e.rest=1.2
 		elif near>.62 and e.stun<=0:
@@ -492,16 +507,13 @@ func _process(dt):
 		e.body.position=Vector3(.026*a,-.008-.019*absf(a)-.032*bite,.16*bite)
 		e.body.rotation.x=.045+.045*weight-.12*bite
 		e.body.rotation.z=.035*a+wobble+.24*maxf(0,e.stun)
-	var basis=Basis(Vector3.FORWARD,.12)
 	rain.position=Vector3(player.x,0,player.z)
-	for i in drops.size():
-		var p:Vector3=drops[i]; p.y=fposmod(p.y-dt*11,10.); drops[i]=p
-		rain.multimesh.set_instance_transform(i,Transform3D(basis,p))
 	for l in lamps: l.visible=l.position.distance_squared_to(player)<520
 	_update_blood(dt)
 	gun.rotation.x=sin(clock*18.0)*.012+hit_flash+(0.055 if cd>weapon_delay[slot]*.65 else 0.0)
 	hit_flash=lerpf(hit_flash,0.0,dt*8.0)
-	hud.text="SECTOR %02d    HP %03d    %s    %d RDS    %d CR\nHOSTILES   %02d" % [stage,maxi(hp,0),names[slot],ammo,coins,remaining+enemies.size()]
+	var state="منطقهٔ %d    جان: %d    %s\nفشنگ: %d    اعتبار: %d    آلوده‌ها: %d" % [stage,maxi(hp,0),names[slot],ammo,coins,remaining+enemies.size()-corpses.size()]
+	if state!=hud_state: hud_state=state; hud.text=fa(state)
 	hud.modulate=Color("ff6e68") if pain>.5 else Color("d1e3e9")
 	if hp<=0: dead=true; menu()
 	elif remaining==0 and enemies.is_empty(): stage+=1; coins+=25; start_wave(); persist(); menu()

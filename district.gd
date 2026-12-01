@@ -99,7 +99,7 @@ func build(game,asphalt):
 		block(Vector3(side*4.8,.37,3),Vector3(.95,.74,1.55),stone)
 		block(Vector3(side*4.8,4.95,3),Vector3(.17,.15,.22),neon[0])
 	block(Vector3(0,4.29,3),Vector3(9.85,1.06,.2),signboard)
-	for row in [["DISTRICT HOSPITAL",4.49,.0078],["ISOLATION WARD     /     GATE 09",4.05,.0042]]:
+	for row in [["بیمارستان منطقه",4.49,.0078],["بخش قرنطینه   /   دروازهٔ ۰۹",4.05,.0042]]:
 		var lettering=Label3D.new(); lettering.text=row[0]; lettering.font_size=48; lettering.pixel_size=row[2]; lettering.position=Vector3(0,row[1],3.115); lettering.modulate=Color("d8ccb6"); lettering.outline_size=0; game.add_child(lettering)
 	for bucket in groups.values():
 		for material in bucket:
