@@ -1,5 +1,6 @@
 extends "res://district.gd"
 # Distances in metres. The same footprint drives touch movement, pursuit and occlusion.
+var valley=preload("res://valley.gd").new()
 var graph=AStar3D.new()
 var g
 var gate=Node3D.new()
@@ -51,6 +52,11 @@ func rebuild():
 				if graph.has_point(id-off) and p.distance_to(graph.get_point_position(id-off))<1.65 and walk_edge(p,graph.get_point_position(id-off)):graph.connect_points(id,id-off)
 func waypoint(a,b):
 	if walk_edge(a,b):return b
+	if a.z<=-63. or b.z<=-63.:
+		if a.z<=-63. and absf(a.x)>7.:return Vector3(0,0,a.z)
+		if a.z<=-63. and b.z<=-63.:return Vector3(0,0,b.z)
+		if a.z<=-63.:return Vector3(0,0,-61.)
+		return waypoint(a,Vector3(0,0,-62.))
 	var path=graph.get_point_path(graph.get_closest_point(a),graph.get_closest_point(b));var best=a
 	for q in path:
 		if not walk_edge(a,q):break
@@ -136,7 +142,7 @@ func outside_walk(p):
 		if x<5.12 or z> -19.02 or z< -28.99:return true
 		if x<5.94:return z> -20.98 and z< -19.74
 		return x<7.53 and z> -28.32 and z< -19.74
-	if z< -62.5:return false
+	if z<= -63.:return valley.walk(p)
 	if x<10.2:return true
 	var mid=-39. if p.x<0 else -54.
 	return x<17.6 and absf(z-mid)<3.63 and (x>11.05 or absf(z-mid)<1.16) and not (x>15.6 and absf(z-mid)>1.65)
@@ -155,9 +161,9 @@ func build_avenue(wall,iron,glass,lamp):
 			if s<0:block(Vector3(s*16.9,1.37,mid+k*2.7),Vector3(2.24,.14,1.7),wall)
 			else:block(Vector3(s*17.6,1.86,mid+k*2.7),Vector3(.3,1.03,1.35),lamp)
 		plaque("درمانگاه" if s<0 else "مرکز بی‌سیم",Vector3(s*14.5,3,mid+4.14),.013,"ffe5ac");light(Vector3(s*14,2.9,mid),"b1ddb9" if s<0 else "f8bf83",1.6,8.)
-	block(Vector3(0,1,-63),Vector3(21,2,.5),iron)
+	plaque("شهر رودباران   ↑",Vector3(4.9,3.3,-62.8),.012,"ffd6a1")
 func build(game,_asphalt):
-	g=game;cube.size=Vector3.ONE;rebuild()
+	g=game;valley.prepare(game,_asphalt);cube.size=Vector3.ONE;rebuild()
 	var wall=g.mat("stone",Color("9b998a"));var trim=g.mat("iron",Color("424b47"),.46,.59);var glass=g.mat("panes",Color("304746"),.28,.32);var lamp=g.mat("amber",Color("ffe2aa"),0,.4,1.6);var sky=g.mat("blue",Color("bfd9d7"),0,.4,1.1);var exit=g.mat("exitgreen",Color("72d994"),0,.5,1.3);var wood=g.mat("oak",Color("65594d"));var lime=g.mat("plaster",Color("777f75"));var blade=g.mat("shutter",Color("565c58"));var pool=g.mat("oldwater",Color("426563"),.48,.2)
 	var floor_mat=ShaderMaterial.new();floor_mat.shader=preload("res://atrium_floor.gdshader");g.box(g,Vector3(0,-.11,3.4),Vector3(25,.2,37.6),floor_mat)
 	# Service corridor, paired doors, wall protection strip, overhead conduits.
