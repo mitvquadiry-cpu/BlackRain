@@ -28,11 +28,14 @@ func update(game,amount,dt):
 		end=p
 	game.cam.position=end
 	body.visible=end.distance_to(focus)>.88;game.cam.near=.06
+	# Scale the entire model around its grip; sights and flash keep the same proportions.
+	var prop_scale=[Vector3(.28,.43,.31),Vector3(.49,.61,.79),Vector3(.62,.7,1.01)]
+	game.gun.scale=prop_scale[game.slot]
 	if body.visible:
 		if game.gun.get_parent()!=hands:game.gun.reparent(hands,false)
 		hands.global_basis=Basis(Vector3.UP,game.yaw)*Basis(Vector3.RIGHT,game.pitch)
-		game.gun.position=Vector3(0,.105,-.08)
+		game.gun.position=Vector3(0,.16*game.gun.scale.y,-.09*game.gun.scale.z)
 	else:
 		if game.gun.get_parent()!=game.cam:game.gun.reparent(game.cam,false)
-		game.gun.position=Vector3(.22,-.2,-.42)
+		game.gun.position=Vector3(.145,-.135,-.30)
 	game.gun.rotation=Vector3.ZERO

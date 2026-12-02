@@ -4,7 +4,7 @@ var graph=AStar3D.new()
 var g
 var gate=Node3D.new()
 var gate_open=false
-func ceiling(p):return 3.85 if p.z>8 else 8.
+func ceiling(p):return 16. if p.z>22. or p.z< -15. else (3.85 if p.z>8 else 8.)
 func elevation(p):
 	var x=absf(p.x)
 	if p.z>=7.9 or p.z< -14.4:return 0.
@@ -17,7 +17,9 @@ func street(p):
 	if z< -15.65:return outside_walk(p)
 	if z< -14.4:return gate_open and x<2.85
 	if z>8.1:
-		if x<2.12:return z<21.2
+		if z>=22.:return (x<1.02 if z<22.35 else x<7.6) and z<30.45
+		if x<2.12:return z<21.5 or x<1.02
+		if z>14.65:return (absf(z-18.)<.89 if x<3.15 else (x<9.16 and z<21.1 and (x<7.65 or absf(z-18.)<1.2)))
 		return x>3.55 and x<9.65 and z<13.8 and (z>8.85 or absf(x-6.5)<1.18) and not (absf(x-6.6)<1.56 and absf(z-10.9)<.63)
 	return x<10.62 and Vector2(p.x,z+3).length()>2.55 and not (x>8.45 and z>=7.72)
 func walk_edge(a,b):
@@ -40,7 +42,7 @@ func clear(a,b):
 func corners(_p):return [Vector3(4,0,-7)]
 func rebuild():
 	graph.clear()
-	for z in range(-63,22):
+	for z in range(-63,31):
 		for x in range(-18,19):
 			var p=Vector3(x,0,z);p.y=elevation(p)
 			if not street(p):continue
@@ -83,6 +85,7 @@ func forecourt(wall,iron,glass,lamp):
 		# Abandoned buses face the gate; panelwork, rubber tyres and separate window mullions.
 		var x=s*7.25;var z=-24.;var paint=g.mat("old_bus",Color("ab956a"))
 		block(Vector3(x,.04,z),Vector3(3.6,.08,9.4),paint);block(Vector3(x,2.95,z),Vector3(3.6,.13,9.4),paint)
+		bus_finish(x,s,z,paint,iron,glass,lamp)
 		for end in [-1,1]:block(Vector3(x,1.45,z+end*4.65),Vector3(3.6,2.86,.12),glass)
 		block(Vector3(x+s*1.75,1.44,z),Vector3(.12,2.88,9.4),paint)
 		block(Vector3(x-s*1.75,.58,z-.98),Vector3(.12,1.16,7.4),paint)
@@ -93,6 +96,39 @@ func forecourt(wall,iron,glass,lamp):
 			block(Vector3(x+j*1.3,.93,z+4.73),Vector3(.46,.23,.1),lamp)
 			var wheel=disk(Vector3(x-s*1.74,.53,z+j*2.86),.53,.53,.29,iron);wheel.rotation.z=PI/2
 	light(Vector3(0,4,-18),"d5c998",2.0,14.)
+func service_room(s,wall,iron,glass,wood,lamp):
+	var x=s*6.15
+	for z in [14.34,21.5]:block(Vector3(x,1.9,z),Vector3(7,3.8,.2),wall)
+	block(Vector3(s*9.58,1.9,18),Vector3(.2,3.8,7.25),wall);block(Vector3(x,3.85,18),Vector3(7.1,.16,7.3),wall)
+	block(Vector3(s*2.63,3.44,18),Vector3(.38,1.08,2.45),wall)
+	for z in [15.85,20.16]:
+		block(Vector3(s*8.7,.48,z),Vector3(1.42,.96,2.1),iron)
+		if s>0:
+			block(Vector3(s*8.35,1.04,z),Vector3(1.65,.10,2.22),wood)
+			for j in [-.48,.48]:block(Vector3(s*8.7,1.47,z+j),Vector3(.13,.57,.88),glass);block(Vector3(s*8.6,1.47,z+j),Vector3(.035,.42,.69),lamp)
+		else:
+			for y in [1.28,1.94,2.6]:
+				block(Vector3(s*8.7,y,z),Vector3(1.4,.08,2.18),iron)
+				for j in [-.54,.32]:block(Vector3(s*8.65,y+.24,z+j),Vector3(.89,.38,.69),wood)
+	block(Vector3(x,3.64,18),Vector3(.26,.12,2),lamp);light(Vector3(x,2.9,18),"bfced5" if s>0 else "e8c69e",1.7,7)
+	plaque("اتاق نگهبانی" if s>0 else "بایگانی",Vector3(x,2.55,14.48),.006,"dbcfb6")
+func rear_court(wall,iron,exit):
+	for s in [-1,1]:
+		block(Vector3(s*2.02,2,21.88),Vector3(1.55,4,.25),wall);block(Vector3(s*8,1.1,26.4),Vector3(.25,2.2,9),wall)
+	block(Vector3(0,3.52,21.88),Vector3(2.5,1,.25),wall);block(Vector3(1.35,1.46,23.05),Vector3(.13,2.92,2.3),iron);block(Vector3(1.24,1.03,23.05),Vector3(.12,.09,1.56),exit)
+	block(Vector3(0,-.14,26.4),Vector3(16,.28,9.4),wall);block(Vector3(0,1.24,30.85),Vector3(16,2.48,.28),iron)
+	var label=Label3D.new();g.add_child(label);label.text="خروج اضطراری";label.rotation.y=PI;label.position=Vector3(0,3.38,21.7);label.pixel_size=.004;label.modulate=Color("aeefc1")
+func bus_finish(x,s,z,paint,iron,glass,lamp):
+	var rubber=g.mat("tire",Color("202122"),0,.94);var enamel=g.mat("transit_livery",Color("315955"),.28,.46)
+	for j in [-1,1]:
+		var end=z+j*4.75
+		block(Vector3(x,.58,end),Vector3(3.48,.98,.15),paint);block(Vector3(x,.24,end+j*.10),Vector3(3.6,.21,.2),rubber);block(Vector3(x,2.68,end),Vector3(3.43,.5,.16),enamel);block(Vector3(x,1.78,end),Vector3(.06,1.48,.13),iron)
+		for i in 4:block(Vector3(x,.46+i*.11,end+j*.1),Vector3(1.48,.045,.04),iron)
+		var hub=disk(Vector3(x-s*1.94,.53,z+j*2.86),.28,.28,.09,paint);hub.rotation.z=PI/2
+		rod(Vector3(x+j*1.68,2.47,z+4.35),Vector3(x+j*1.99,2.34,z+4.63),.037,iron);block(Vector3(x+j*1.99,2.14,z+4.63),Vector3(.17,.39,.16),rubber)
+	block(Vector3(x-s*1.83,.78,z-.99),Vector3(.08,.26,7.34),enamel);block(Vector3(x-s*1.8,2.77,z),Vector3(.14,.24,9.4),paint)
+	for i in 5:block(Vector3(x-s*1.74,1.98,z-3.51+i*1.19),Vector3(.065,1.45,1.05),glass)
+	block(Vector3(x,3.1,z-.85),Vector3(1.65,.25,2.6),iron);plaque("پایانه   •   ۲۷",Vector3(x,2.69,z+4.86),.004,"ffc977")
 func outside_walk(p):
 	var x=absf(p.x);var z=p.z
 	if z> -29.4:
@@ -126,11 +162,14 @@ func build(game,_asphalt):
 	var floor_mat=ShaderMaterial.new();floor_mat.shader=preload("res://atrium_floor.gdshader");g.box(g,Vector3(0,-.11,3.4),Vector3(25,.2,37.6),floor_mat)
 	# Service corridor, paired doors, wall protection strip, overhead conduits.
 	for s in [-1,1]:
-		block(Vector3(s*2.65,2.1,15),Vector3(.35,4.2,14),lime);block(Vector3(s*2.45,.69,15),Vector3(.065,1.38,14),glass)
-		for z in [10,14,18]:
+		for span in [[8.,16.78],[19.22,22.]]:
+			var mid=(span[0]+span[1])*.5;var length=span[1]-span[0]
+			block(Vector3(s*2.65,2.1,mid),Vector3(.35,4.2,length),lime);block(Vector3(s*2.45,.69,mid),Vector3(.065,1.38,length),glass)
+		service_room(s,wall,trim,glass,wood,lamp)
+		for z in [10,14]:
 			block(Vector3(s*2.36,1.32,z),Vector3(.13,2.64,1.52),trim);block(Vector3(s*2.27,1.29,z),Vector3(.07,2.48,1.39),wood);block(Vector3(s*2.2,1.76,z),Vector3(.07,.51,.59),glass);block(Vector3(s*2.16,1.05,z+.43),Vector3(.13,.06,.24),lamp)
 		rod(Vector3(s*1.65,3.63,8),Vector3(s*1.65,3.63,21.8),.075,trim)
-	block(Vector3(0,4.05,15),Vector3(5.55,.25,14),blade);block(Vector3(0,2,21.85),Vector3(5.5,4,.28),lime)
+	block(Vector3(0,4.05,15),Vector3(5.55,.25,14),blade);rear_court(lime,trim,exit)
 	for z in [10,15,20]:block(Vector3(0,3.86,z),Vector3(.30,.09,1.55),sky)
 	block(Vector3(0,3.23,8.1),Vector3(2.1,.48,.18),trim);plaque("خروج   ◀",Vector3(0,3.23,8.21),.006,"a6ffba");light(Vector3(0,2.85,9),"91d6af",1.1,6);light(Vector3(0,2.9,17),"e3d5b6",1,7)
 	# Two-storey galleries flank an open atrium. Upper rails are geometry, not a facade image.
@@ -155,9 +194,19 @@ func build(game,_asphalt):
 	for s in [-1,1]:block(Vector3(s*7.83,3.74,-15.15),Vector3(9.25,7.48,.4),wall)
 	block(Vector3(0,5.54,-15.15),Vector3(6.5,3.88,.4),wall);plaque("بازار باران",Vector3(0,4.65,-14.9),.014,"e4d8b9");forecourt(wall,trim,glass,lamp)
 	for s in [-1,1]:
-		var roof=g.box(g,Vector3(s*6.12,8.23,-3.46),Vector3(12.36,.14,23.7),g.mat("skylight",Color("819a99"),.08,.67,.22));roof.rotation.z=-s*.13
+		var roof=g.box(g,Vector3(s*8.15,7.96,-3.46),Vector3(8.32,.14,23.7),g.mat("skylight",Color("819a99"),.08,.67,.22));roof.rotation.z=-s*.13
 		for z in [-15,-11,-7,-3,1,5,8]:rod(Vector3(0,8.86,z),Vector3(s*12.3,7.25,z),.094,trim)
 		for x in [2.8,6,9.2]:rod(Vector3(s*x,8.85-x*.13,-15),Vector3(s*x,8.85-x*.13,8),.073,trim)
+	# Suspended wayfinding lights and aged bronze fascias frame the skylight.
+	var brass=g.mat("aged_bronze",Color("85745b"),.65,.42)
+	for s in [-1,1]:
+		block(Vector3(s*8.66,3.27,-3.45),Vector3(.16,.28,23.5),brass)
+		for z in [-11,-4,3]:
+			var x=s*4.65
+			rod(Vector3(x,8.21,z),Vector3(x,6.07,z),.022,trim);disk(Vector3(x,5.98,z),.49,.14,.21,brass);disk(Vector3(x,5.866,z),.42,.42,.025,lamp)
+		for z in [-12,-7,-2,3,7]:
+			block(Vector3(s*11.05,.65,z),Vector3(.69,1.3,.69),glass);block(Vector3(s*11.05,1.32,z),Vector3(.72,.06,.72),brass)
+			block(Vector3(s*10.74,5.35,z),Vector3(.08,1.15,.13),lamp)
 	# Raised stone rim, dark basin and two stepped bowls.
 	var c=Vector3(0,0,-3);disk(c+Vector3.UP*.16,2.23,2.36,.32,wall);disk(c+Vector3.UP*.37,2.31,2.31,.14,trim);disk(c+Vector3.UP*.444,2.13,2.13,.018,pool)
 	disk(c+Vector3.UP*.86,.52,.26,.85,wall);disk(c+Vector3.UP*1.38,.26,1.09,.35,wall);disk(c+Vector3.UP*1.57,.99,.99,.035,pool);disk(c+Vector3.UP*1.83,.26,.12,.52,wall);disk(c+Vector3.UP*2.13,.13,.53,.18,wall)
