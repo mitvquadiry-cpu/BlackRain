@@ -1,31 +1,59 @@
 extends "res://district.gd"
 # Distances in metres. The same footprint drives touch movement, pursuit and occlusion.
-var graph=AStarGrid2D.new()
+var graph=AStar3D.new()
 var g
+var gate=Node3D.new()
+var gate_open=false
+func ceiling(p):return 3.85 if p.z>8 else 8.
+func elevation(p):
+	var x=absf(p.x)
+	if p.z>=7.9 or p.z< -14.4:return 0.
+	if x>=8.6:return 3.48
+	if x>=6.3 and x<8.6 and p.z<=4.:return clampf((4.-p.z)/8.,0,1)*3.48 if p.z>=-4. else (3.48 if p.z>=-6. else 0.)
+	return 0.
+func sheltered(p):return p.z>11.6 and absf(p.x)>3.6
 func street(p):
-	var hall=absf(p.x)<10.3 and p.z> -14.4 and p.z<8.1
-	var corridor=absf(p.x)<2.12 and p.z>=7.8 and p.z<21.2
-	return (hall or corridor) and Vector2(p.x,p.z+3).length()>2.55
-func clear(a,b):
-	var n=maxi(1,ceili(a.distance_to(b)*4))
+	var x=absf(p.x);var z=p.z
+	if z< -15.65:return z> -28.5 and x<9.5 and not (x>5.1 and z< -19.)
+	if z< -14.4:return gate_open and x<2.85
+	if z>8.1:
+		if x<2.12:return z<21.2
+		return x>3.55 and x<9.65 and z<13.8 and (z>8.85 or absf(x-6.5)<1.18) and not (absf(x-6.6)<1.56 and absf(z-10.9)<.63)
+	return x<10.62 and Vector2(p.x,z+3).length()>2.55 and not (x>8.45 and z>=7.72)
+func walk_edge(a,b):
+	var n=maxi(1,ceili(a.distance_to(b)*5));var prev=a
 	for i in range(1,n+1):
-		if not street(a.lerp(b,float(i)/n)):return false
+		var q=a.lerp(b,float(i)/n)
+		if not street(q) or absf(elevation(q)-elevation(prev))>.18:return false
+		prev=q
 	return true
-func corners(p):return [Vector3(0,0,10) if p.z<0 else Vector3(5,0,-7)]
-func nearest_cell(p):
-	var k=Vector2i(roundi(p.x),roundi(p.z));var best=k;var cost=INF
-	for x in range(k.x-1,k.x+2):
-		for z in range(k.y-1,k.y+2):
-			var q=Vector2i(x,z);var v=Vector3(x,0,z)
-			if graph.is_in_boundsv(q) and not graph.is_point_solid(q) and v.distance_squared_to(p)<cost and clear(p,v):best=q;cost=v.distance_squared_to(p)
-	return best
+func slide(p,d):
+	for v in [Vector3(d.x,0,0),Vector3(0,0,d.z)]:
+		if walk_edge(p,p+v):p+=v
+	return p
+func clear(a,b):
+	var n=maxi(1,ceili(a.distance_to(b)*5));var ya=elevation(a)+1.3;var yb=elevation(b)+1.3
+	for i in range(1,n+1):
+		var t=float(i)/n;var p=a.lerp(b,t)
+		if not street(p) or lerpf(ya,yb,t)<elevation(p)+.12:return false
+	return true
+func corners(_p):return [Vector3(4,0,-7)]
+func rebuild():
+	graph.clear()
+	for z in range(-28,22):
+		for x in range(-11,12):
+			var p=Vector3(x,0,z);p.y=elevation(p)
+			if not street(p):continue
+			var id=(z+28)*23+x+11;graph.add_point(id,p)
+			for off in [1,23,22,24]:
+				if graph.has_point(id-off) and p.distance_to(graph.get_point_position(id-off))<1.65 and walk_edge(p,graph.get_point_position(id-off)):graph.connect_points(id,id-off)
 func waypoint(a,b):
-	if clear(a,b):return b
-	var path=graph.get_id_path(nearest_cell(a),nearest_cell(b))
-	for i in range(path.size()-1,-1,-1):
-		var q=Vector3(path[i].x,0,path[i].y)
-		if clear(a,q):return q
-	return a
+	if walk_edge(a,b):return b
+	var path=graph.get_point_path(graph.get_closest_point(a),graph.get_closest_point(b));var best=a
+	for q in path:
+		if not walk_edge(a,q):break
+		best=q
+	return best
 func disk(p,bot,top,h,m):
 	var mesh=CylinderMesh.new();mesh.bottom_radius=bot;mesh.top_radius=top;mesh.height=h;mesh.radial_segments=32;mesh.rings=1;return g.mesh(g,mesh,p,m)
 func rod(a,b,r,m):
@@ -34,10 +62,33 @@ func plaque(text,p,sz,col):
 	var l=Label3D.new();l.text=text;l.position=p;l.font_size=52;l.pixel_size=sz;l.outline_size=0;l.modulate=Color(col);g.add_child(l)
 func light(p,col,energy,reach):
 	var l=OmniLight3D.new();l.position=p;l.light_color=Color(col);l.light_energy=energy;l.omni_range=reach;g.add_child(l);g.lamps.append(l)
+func shop(s,wall,iron,wood,glass,lit):
+	var x=s*6.6
+	block(Vector3(x,1.85,14.12),Vector3(7,3.7,.22),wall);block(Vector3(x,3.72,11.1),Vector3(7,.2,6.3),wall)
+	for j in [-1,1]:
+		block(Vector3(x+j*3.42,1.85,11.2),Vector3(.18,3.7,6),wall);block(Vector3(x+j*2.34,1.45,8.29),Vector3(2.16,2.9,.15),glass)
+	block(Vector3(x,3.05,8.29),Vector3(6.9,.58,.24),wood);var sign_label=Label3D.new();g.add_child(sign_label);sign_label.rotation.y=PI;sign_label.position=Vector3(x,3.04,8.14);sign_label.text="داروخانه" if s>0 else "کتاب‌فروشی";sign_label.pixel_size=.006
+	block(Vector3(x,.53,10.9),Vector3(2.85,1.06,.89),wood);block(Vector3(x,1.09,10.9),Vector3(2.96,.075,.99),iron)
+	for y in [.68,1.4,2.12]:
+		block(Vector3(x,y,13.74),Vector3(5.5,.09,.49),wood)
+		for i in 15:block(Vector3(x-2.5+i*.35,y+.19,13.73),Vector3(.2,.3+.04*(i%3),.25),[glass,wall,wood][(i+int(y*5))%3])
+	block(Vector3(x,3.54,11.4),Vector3(1.5,.1,.29),lit);light(Vector3(x,2.79,11.3),"edd8a2" if s<0 else "a8ddb8",1.5,6.)
+func forecourt(wall,iron,glass,lamp):
+	g.add_child(gate);gate.position.z=-15.15
+	for i in range(-10,11):g.box(gate,Vector3(i*.30,1.58,0),Vector3(.045,3.16,.075),iron)
+	for y in [.12,1.12,2.3,3.15]:g.box(gate,Vector3(0,y,0),Vector3(6.34,.09,.09),iron)
+	block(Vector3(0,-.11,-22),Vector3(21,.22,14.8),wall);block(Vector3(0,2.2,-29),Vector3(21,4.4,.25),wall)
+	for s in [-1,1]:
+		block(Vector3(s*10,1.7,-22),Vector3(.25,3.4,14),iron)
+		# Abandoned buses face the gate; panelwork, rubber tyres and separate window mullions.
+		var x=s*7.25;var z=-24.;block(Vector3(x,1.58,z),Vector3(3.6,2.63,9.4),g.mat("old_bus",Color("ab956a")));block(Vector3(x,2.16,z+4.73),Vector3(3.15,.92,.07),glass)
+		for i in 7:block(Vector3(x-s*1.82,2.18,z-3.89+i*1.25),Vector3(.07,.97,1.07),glass)
+		for j in [-1,1]:
+			block(Vector3(x+j*1.3,.93,z+4.73),Vector3(.46,.23,.1),lamp)
+			var wheel=disk(Vector3(x-s*1.74,.53,z+j*2.86),.53,.53,.29,iron);wheel.rotation.z=PI/2
+	light(Vector3(0,4,-18),"d5c998",2.0,14.)
 func build(game,_asphalt):
-	g=game;cube.size=Vector3.ONE;graph.region=Rect2i(-11,-15,23,38);graph.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES;graph.update()
-	for x in range(-11,12):
-		for z in range(-15,23):graph.set_point_solid(Vector2i(x,z),not street(Vector3(x,0,z)))
+	g=game;cube.size=Vector3.ONE;rebuild()
 	var wall=g.mat("stone",Color("9b998a"));var trim=g.mat("iron",Color("424b47"),.46,.59);var glass=g.mat("panes",Color("304746"),.28,.32);var lamp=g.mat("amber",Color("ffe2aa"),0,.4,1.6);var sky=g.mat("blue",Color("bfd9d7"),0,.4,1.1);var exit=g.mat("exitgreen",Color("72d994"),0,.5,1.3);var wood=g.mat("oak",Color("65594d"));var lime=g.mat("plaster",Color("777f75"));var blade=g.mat("shutter",Color("565c58"));var pool=g.mat("oldwater",Color("426563"),.48,.2)
 	var floor_mat=ShaderMaterial.new();floor_mat.shader=preload("res://atrium_floor.gdshader");g.box(g,Vector3(0,-.11,3.4),Vector3(25,.2,37.6),floor_mat)
 	# Service corridor, paired doors, wall protection strip, overhead conduits.
@@ -51,10 +102,16 @@ func build(game,_asphalt):
 	block(Vector3(0,3.23,8.1),Vector3(2.1,.48,.18),trim);plaque("خروج   ◀",Vector3(0,3.23,8.21),.006,"a6ffba");light(Vector3(0,2.85,9),"91d6af",1.1,6);light(Vector3(0,2.9,17),"e3d5b6",1,7)
 	# Two-storey galleries flank an open atrium. Upper rails are geometry, not a facade image.
 	for s in [-1,1]:
-		block(Vector3(s*6.8,3.7,8.32),Vector3(8.55,7.4,.4),wall);block(Vector3(s*12.2,3.7,-3.4),Vector3(.35,7.4,23.6),wall)
-		block(Vector3(s*10.87,3.32,-3.45),Vector3(2.9,.32,23.5),wall)
-		for y in [3.74,4.25]:rod(Vector3(s*9.44,y,-15),Vector3(s*9.44,y,8.15),.048,trim)
-		for z in range(-14,9,2):block(Vector3(s*9.44,3.82,z),Vector3(.08,.98,.08),trim)
+		block(Vector3(s*6.8,5.4,8.32),Vector3(8.55,4,.4),wall);block(Vector3(s*12.2,3.7,-3.4),Vector3(.35,7.4,23.6),wall)
+		block(Vector3(s*10.4,3.32,-3.45),Vector3(3.6,.32,23.5),wall)
+		for y in [3.74,4.25]:
+			for pair in [[-15,-6],[-4,8]]:rod(Vector3(s*8.58,y,pair[0]),Vector3(s*8.58,y,pair[1]),.048,trim)
+		for z in range(-14,9,2):block(Vector3(s*8.58,3.82,z),Vector3(.08,.98,.08),trim)
+		for j in 28:
+			var h=3.48*(j+1)/28.;block(Vector3(s*7.45,h/2,4.-(j+.5)*8/28.),Vector3(2.3,h,8./28.),wall)
+		block(Vector3(s*7.45,3.32,-5),Vector3(2.3,.32,2),wall);rod(Vector3(s*6.32,.83,4),Vector3(s*6.32,4.34,-4),.05,trim)
+		for j in 8:block(Vector3(s*6.32,.41+3.48*j/8.,4.-j),Vector3(.06,.82,.06),trim)
+		shop(s,wall,trim,wood,glass,sky)
 		for z in [-12,-7,-2,3,7]:
 			block(Vector3(s*11.05,3.68,z),Vector3(.56,7.36,.56),wall)
 		for z in [-10,-5,0,5]:
@@ -62,7 +119,8 @@ func build(game,_asphalt):
 				block(Vector3(s*11.85,y,z),Vector3(.25,2.7,4.3),blade)
 				for j in 12:block(Vector3(s*11.69,y-1.22+j*.209,z),Vector3(.08,.045,4.23),trim)
 			block(Vector3(s*11.5,2.95,z),Vector3(.42,.17,4.55),wood)
-	block(Vector3(0,3.74,-15.15),Vector3(24.7,7.48,.4),wall);block(Vector3(0,2.02,-14.89),Vector3(5.6,4,.24),glass);plaque("بازار باران",Vector3(0,5.05,-14.91),.016,"e4d8b9")
+	for s in [-1,1]:block(Vector3(s*7.83,3.74,-15.15),Vector3(9.25,7.48,.4),wall)
+	block(Vector3(0,5.54,-15.15),Vector3(6.5,3.88,.4),wall);plaque("بازار باران",Vector3(0,4.65,-14.9),.014,"e4d8b9");forecourt(wall,trim,glass,lamp)
 	for s in [-1,1]:
 		var roof=g.box(g,Vector3(s*6.12,8.23,-3.46),Vector3(12.36,.14,23.7),g.mat("skylight",Color("819a99"),.08,.67,.22));roof.rotation.z=-s*.13
 		for z in [-15,-11,-7,-3,1,5,8]:rod(Vector3(0,8.86,z),Vector3(s*12.3,7.25,z),.094,trim)

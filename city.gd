@@ -4,6 +4,11 @@ var holder:Node3D
 var voice_delay:=0.0
 var rng = RandomNumberGenerator.new()
 var cam = Camera3D.new()
+var chase=preload("res://chase.gd").new()
+var crowd_limit=12
+var spawn_gap=.74
+var noise_until=-1.
+var last_seen=Vector3.ZERO
 var gun = Node3D.new()
 var muzzle = OmniLight3D.new()
 var player = Vector3(0,1.65,16)
@@ -169,6 +174,7 @@ func _ready():
 	muzzle.omni_range=4
 	muzzle.omni_range=7
 	muzzle.light_color=Color("ffbd78")
+	chase.mount(self)
 	make_rain()
 	var ui=CanvasLayer.new()
 	add_child(ui)
@@ -197,6 +203,7 @@ func _ready():
 	shop_btn.add_theme_font_size_override("font_size",24)
 	shop_btn.text="تدارکات"
 	shop_btn.pressed.connect(menu)
+	var reload_btn=Button.new();controls.add_child(reload_btn);reload_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);reload_btn.position+=Vector2(-218,-202);reload_btn.size=Vector2(196,62);reload_btn.text="خشاب‌گذاری";reload_btn.pressed.connect(reload_gun)
 	var fire=Button.new()
 	controls.add_child(fire)
 	fire.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -244,7 +251,7 @@ func start_wave():
 	holder=null
 	for e in enemies: e.node.queue_free()
 	enemies.clear(); corpses.clear()
-	remaining=5+mini(stage,19)
+	remaining=14+mini(stage*2,30)
 	kills=0
 	delay=0
 	hp=100
@@ -253,7 +260,8 @@ func start_wave():
 	yaw=0
 	pitch=0
 	ammo=maxi(ammo,weapon_capacity[slot])
-	cam.position=player
+	last_seen=player;noise_until=-1.
+	chase.update(self,0,0)
 	configure_weapon()
 
 func option(v,title,action,disabled=false):
@@ -335,7 +343,7 @@ func spawn():
 		var q=p+Vector3.FORWARD.rotated(Vector3.UP,rng.randf()*TAU)*rng.randf_range(12,24)
 		if district.street(q): n.position=q; break
 	if n.position==Vector3.ZERO: n.position=district.corners(p)[0]
-	var body=Node3D.new(); n.add_child(body)
+	var body=Node3D.new(); n.add_child(body);n.position.y=district.elevation(n.position)
 	var kind=-1
 	# All waves use infected civilians; a tougher enemy doesn't need giant limbs.
 	var e=anatomy.build(body,rng.randf()<.42)
@@ -354,13 +362,14 @@ func play_sound(key:String, at:Vector3):
 			a.stream=stream; a.global_position=at; a.play(); return
 
 func shoot():
+	noise_until=clock+4.
 	var melee=ammo<=0
 	cd=1.0 if melee else weapon_delay[slot]
 	if not melee: ammo-=1
 	if not melee: play_sound(["shot_sidearm","shot_burst","shot_heavy"][slot],cam.global_position)
 	muzzle.light_energy=0 if melee else 2.4
 	gun.get_meta("flash").visible=not melee
-	gun.position.z=-.39
+	gun.position.z=-.04
 	gun.rotation.x=-.055
 	hit_flash=-.018
 	var best=null
@@ -374,7 +383,7 @@ func shoot():
 			var forward=-cam.global_basis.z
 			var dist=offset.dot(forward)
 			var radius=(.15 if head else .32)*e.node.scale.x
-			if dist>0 and dist<best_d and (not melee or dist<2.2) and (offset-forward*dist).length()<radius:
+			if dist>0 and dist<best_d and (not melee or player.distance_to(pos)<2.2) and (offset-forward*dist).length()<radius:
 				best=e; best_d=dist; headshot=head
 	if best!=null:
 		best.hp-=(2 if melee else (weapon_damage[slot]+tiers[slot]-1))*(2 if headshot else 1)
@@ -420,6 +429,9 @@ func _unhandled_input(e):
 		if e.index==move_id: stick=((e.position-anchor)/80.).limit_length(1.)
 		if e.index==look_id: yaw-=e.relative.x*.004; pitch=clampf(pitch-e.relative.y*.004,-1.2,1.2)
 
+func reload_gun():
+	if not active or reloading or ammo>=weapon_capacity[slot]:return
+	reloading=true;cd=maxf(cd,1.05);get_tree().create_timer(1.05).timeout.connect(func():ammo=weapon_capacity[slot];reloading=false)
 func _process(dt):
 	if not active: return
 	dt=minf(.06,dt)
@@ -437,20 +449,21 @@ func _process(dt):
 	cd-=dt
 	delay-=dt
 	pain-=dt
-	if Input.is_key_pressed(KEY_R) and not reloading and ammo<weapon_capacity[slot]:
-		reloading=true; cd=maxf(cd,1.05); get_tree().create_timer(1.05).timeout.connect(func(): ammo=weapon_capacity[slot]; reloading=false)
+	if Input.is_key_pressed(KEY_R):reload_gun()
 	var axis=stick+Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	yaw+=(int(Input.is_key_pressed(KEY_LEFT))-int(Input.is_key_pressed(KEY_RIGHT)))*dt*2.2
 	pitch=clampf(pitch+(int(Input.is_key_pressed(KEY_UP))-int(Input.is_key_pressed(KEY_DOWN)))*dt*1.5,-1.2,1.2)
 	axis=axis.limit_length(1.)
 	voice_delay-=dt
 	player=district.slide(player,Vector3(axis.x,0,axis.y).rotated(Vector3.UP,yaw)*dt*(.28 if holder!=null else 4.0))
-	cam.position=player+Vector3.UP*sin(clock*11)*.035*axis.length()
-	cam.rotation=Vector3(pitch,yaw,0)
-	gun.position.z=lerpf(gun.position.z,-.46,minf(dt*13,1))
+	player.y=district.elevation(player)+1.65
+	chase.update(self,axis.length(),dt)
+	var hiding=district.sheltered(player) and noise_until<clock and holder==null
+	if not hiding:last_seen=player
+	gun.position.z=lerpf(gun.position.z,0,minf(dt*13,1))
 	muzzle.light_energy=maxf(0,muzzle.light_energy-dt*23)
 	if muzzle.light_energy<=0: gun.get_meta("flash").visible=false
-	if delay<=0 and remaining>0 and enemies.size()<7: spawn(); delay=1.25
+	if delay<=0 and remaining>0 and enemies.size()<crowd_limit: spawn(); delay=spawn_gap
 	if cd<=0 and (fire_id!=-1 or Input.is_key_pressed(KEY_SPACE)): shoot()
 	for e in enemies:
 		var n=e.node
@@ -461,17 +474,26 @@ func _process(dt):
 			e.body.position.y=lerpf(e.body.position.y,-.52,minf(dt*3.0,1.0))
 			if e.death>12.0: n.queue_free(); enemies.erase(e); corpses.erase(n)
 			continue
-		var d=Vector3(player.x,0,player.z)-n.position
+		var target=last_seen if hiding else player
+		target=Vector3(target.x,district.elevation(target),target.z)
+		var d=target-n.position
+		if e.get("at_gate",false) and not district.get("gate_open"):continue
 		e.route-=dt
 		if e.route<=0:
-			e.goal=district.waypoint(n.position,Vector3(player.x,0,player.z)); e.route=.42
+			e.goal=district.waypoint(n.position,target); e.route=.45+rng.randf()*.24
 		var travel=(e.goal-n.position).normalized()
+		var spacing=Vector3.ZERO
+		for other in enemies:
+			if other.node==n or other.dead:continue
+			var diff=n.position-other.node.position;var sq=diff.length_squared()
+			if sq>.0001 and sq<.45:spacing+=diff.normalized()*(1.-sqrt(sq)/.68)
+		travel=(travel+1.65*spacing).limit_length(1.)
 		var start_pos=n.position
 		if travel.length_squared()>.01:
 			# +Z is the authored face axis for both infected.gd builders.
 			n.rotation.y=lerp_angle(n.rotation.y,face_forward(travel),minf(1.,dt*9.))
 		e.stun-=dt; e.rest-=dt; e.voice-=dt
-		var near=d.length(); var clear=near<1.25 and district.clear(player,n.position)
+		var near=d.length(); var clear=not hiding and near<1.25 and district.clear(player,n.position)
 		if near<9 and e.voice<=0 and voice_delay<=0 and e.attack==0:
 			play_sound("ragged_inhale" if near<4 else "throat_call",n.position+Vector3.UP*1.5); e.voice=rng.randf_range(3.5,7.); voice_delay=1.35
 		if e.attack==0 and clear and e.rest<=0 and holder==null and e.stun<=0: e.attack=.001; e.bit=false
@@ -491,6 +513,7 @@ func _process(dt):
 		elif near>.62 and e.stun<=0:
 			var hitch=1.-e.limp*maxf(0.,sin(e.phase+(PI if e.weak==0 else 0.)))
 			n.position=district.slide(n.position,travel*dt*e.move_speed*hitch)
+		n.position.y=district.elevation(n.position)
 		var dist=start_pos.distance_to(n.position); var weight=clampf(dist/maxf(dt,.0001),0,1)*(1.-reach)
 		e.phase+=dist*5.3*e.stride
 		var gait=float(e.get("gait",1.0)); var a=sin(e.phase)*weight; var wobble=sin(e.phase*.43+e.get("hip",0.0))*e.roll*weight
@@ -516,9 +539,10 @@ func _process(dt):
 	rain.position=Vector3(player.x,0,player.z)
 	for l in lamps: l.visible=l.position.distance_squared_to(player)<520
 	_update_blood(dt)
-	gun.rotation.x=sin(clock*18.0)*.012+hit_flash+(0.055 if cd>weapon_delay[slot]*.65 else 0.0)
+	gun.rotation.x=.85+sin(clock*18.0)*.012+hit_flash+(0.055 if cd>weapon_delay[slot]*.65 else 0.0)
 	hit_flash=lerpf(hit_flash,0.0,dt*8.0)
 	var state="منطقهٔ %d    جان: %d    %s\nفشنگ: %d    اعتبار: %d    آلوده‌ها: %d" % [stage,maxi(hp,0),names[slot],ammo,coins,remaining+enemies.size()-corpses.size()]
+	if hiding:state+="    |    مخفی"
 	if state!=hud_state: hud_state=state; hud.text=fa(state)
 	hud.modulate=Color("ff6e68") if pain>.5 else Color("d1e3e9")
 	if hp<=0: dead=true; menu()

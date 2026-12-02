@@ -5,6 +5,9 @@ const HALF=6.7
 var groups={}
 var cube=BoxMesh.new()
 var rng=RandomNumberGenerator.new()
+func elevation(_p):return 0.
+func ceiling(_p):return 99.
+func sheltered(_p):return false
 func street(p):
 	return absf(p.x)<=EDGE and absf(p.z)<=EDGE and (absf(p.x-snappedf(p.x,CELL))<=HALF or absf(p.z-snappedf(p.z,CELL))<=HALF)
 func slide(p,delta):
