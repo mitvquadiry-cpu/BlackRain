@@ -14,7 +14,7 @@ func elevation(p):
 func sheltered(p):return p.z>11.6 and absf(p.x)>3.6
 func street(p):
 	var x=absf(p.x);var z=p.z
-	if z< -15.65:return z> -28.5 and x<9.5 and not (x>5.1 and z< -19.)
+	if z< -15.65:return outside_walk(p)
 	if z< -14.4:return gate_open and x<2.85
 	if z>8.1:
 		if x<2.12:return z<21.2
@@ -40,12 +40,12 @@ func clear(a,b):
 func corners(_p):return [Vector3(4,0,-7)]
 func rebuild():
 	graph.clear()
-	for z in range(-28,22):
-		for x in range(-11,12):
+	for z in range(-63,22):
+		for x in range(-18,19):
 			var p=Vector3(x,0,z);p.y=elevation(p)
 			if not street(p):continue
-			var id=(z+28)*23+x+11;graph.add_point(id,p)
-			for off in [1,23,22,24]:
+			var id=(z+63)*37+x+18;graph.add_point(id,p)
+			for off in [1,37,36,38]:
 				if graph.has_point(id-off) and p.distance_to(graph.get_point_position(id-off))<1.65 and walk_edge(p,graph.get_point_position(id-off)):graph.connect_points(id,id-off)
 func waypoint(a,b):
 	if walk_edge(a,b):return b
@@ -77,16 +77,49 @@ func forecourt(wall,iron,glass,lamp):
 	g.add_child(gate);gate.position.z=-15.15
 	for i in range(-10,11):g.box(gate,Vector3(i*.30,1.58,0),Vector3(.045,3.16,.075),iron)
 	for y in [.12,1.12,2.3,3.15]:g.box(gate,Vector3(0,y,0),Vector3(6.34,.09,.09),iron)
-	block(Vector3(0,-.11,-22),Vector3(21,.22,14.8),wall);block(Vector3(0,2.2,-29),Vector3(21,4.4,.25),wall)
+	block(Vector3(0,-.11,-22),Vector3(21,.22,14.8),wall);build_avenue(wall,iron,glass,lamp)
 	for s in [-1,1]:
 		block(Vector3(s*10,1.7,-22),Vector3(.25,3.4,14),iron)
 		# Abandoned buses face the gate; panelwork, rubber tyres and separate window mullions.
-		var x=s*7.25;var z=-24.;block(Vector3(x,1.58,z),Vector3(3.6,2.63,9.4),g.mat("old_bus",Color("ab956a")));block(Vector3(x,2.16,z+4.73),Vector3(3.15,.92,.07),glass)
-		for i in 7:block(Vector3(x-s*1.82,2.18,z-3.89+i*1.25),Vector3(.07,.97,1.07),glass)
+		var x=s*7.25;var z=-24.;var paint=g.mat("old_bus",Color("ab956a"))
+		block(Vector3(x,.04,z),Vector3(3.6,.08,9.4),paint);block(Vector3(x,2.95,z),Vector3(3.6,.13,9.4),paint)
+		for end in [-1,1]:block(Vector3(x,1.45,z+end*4.65),Vector3(3.6,2.86,.12),glass)
+		block(Vector3(x+s*1.75,1.44,z),Vector3(.12,2.88,9.4),paint)
+		block(Vector3(x-s*1.75,.58,z-.98),Vector3(.12,1.16,7.4),paint)
+		for i in 6:block(Vector3(x-s*1.75,2.02,z-4.1+i*1.19),Vector3(.12,1.73,.15),iron)
+		for i in 4:
+			block(Vector3(x+s*1.09,.49,z-3.7+i*1.72),Vector3(.84,.22,.7),iron);block(Vector3(x+s*1.09,.9,z-4.+i*1.72),Vector3(.84,.84,.13),glass)
 		for j in [-1,1]:
 			block(Vector3(x+j*1.3,.93,z+4.73),Vector3(.46,.23,.1),lamp)
 			var wheel=disk(Vector3(x-s*1.74,.53,z+j*2.86),.53,.53,.29,iron);wheel.rotation.z=PI/2
 	light(Vector3(0,4,-18),"d5c998",2.0,14.)
+func outside_walk(p):
+	var x=absf(p.x);var z=p.z
+	if z> -29.4:
+		if x>=9.65:return false
+		if x<5.12 or z> -19.02 or z< -28.99:return true
+		if x<5.94:return z> -20.98 and z< -19.74
+		return x<7.53 and z> -28.32 and z< -19.74
+	if z< -62.5:return false
+	if x<10.2:return true
+	var mid=-39. if p.x<0 else -54.
+	return x<17.6 and absf(z-mid)<3.63 and (x>11.05 or absf(z-mid)<1.16) and not (x>15.6 and absf(z-mid)>1.65)
+func build_avenue(wall,iron,glass,lamp):
+	var road=g.mat("avenue",Color("404849"));block(Vector3(0,-.16,-46),Vector3(21,.3,34),road)
+	for z in range(-60,-29,4):block(Vector3(0,.006,z),Vector3(.16,.014,1.8),lamp)
+	for s in [-1,1]:
+		var mid=-39. if s<0 else -54.
+		for z in range(-60,-30,5):
+			if absf(z-mid)<6.5:continue
+			block(Vector3(s*12,3,z),Vector3(3,6,4.8),wall);block(Vector3(s*10.45,3.6,z),Vector3(.12,1.5,3.2),glass)
+		block(Vector3(s*14.4,-.1,mid),Vector3(8,.2,8),wall);block(Vector3(s*14.4,3.6,mid),Vector3(8,.2,8),iron);block(Vector3(s*18,1.8,mid),Vector3(.18,3.6,8),wall)
+		for k in [-1,1]:
+			block(Vector3(s*14.4,1.8,mid+k*4),Vector3(8,3.6,.18),wall);block(Vector3(s*10.6,1.6,mid+k*2.77),Vector3(.18,3.2,2.48),glass)
+			block(Vector3(s*16.9,.66,mid+k*2.7),Vector3(2.2,1.28,1.65),glass)
+			if s<0:block(Vector3(s*16.9,1.37,mid+k*2.7),Vector3(2.24,.14,1.7),wall)
+			else:block(Vector3(s*17.6,1.86,mid+k*2.7),Vector3(.3,1.03,1.35),lamp)
+		plaque("درمانگاه" if s<0 else "مرکز بی‌سیم",Vector3(s*14.5,3,mid+4.14),.013,"ffe5ac");light(Vector3(s*14,2.9,mid),"b1ddb9" if s<0 else "f8bf83",1.6,8.)
+	block(Vector3(0,1,-63),Vector3(21,2,.5),iron)
 func build(game,_asphalt):
 	g=game;cube.size=Vector3.ONE;rebuild()
 	var wall=g.mat("stone",Color("9b998a"));var trim=g.mat("iron",Color("424b47"),.46,.59);var glass=g.mat("panes",Color("304746"),.28,.32);var lamp=g.mat("amber",Color("ffe2aa"),0,.4,1.6);var sky=g.mat("blue",Color("bfd9d7"),0,.4,1.1);var exit=g.mat("exitgreen",Color("72d994"),0,.5,1.3);var wood=g.mat("oak",Color("65594d"));var lime=g.mat("plaster",Color("777f75"));var blade=g.mat("shutter",Color("565c58"));var pool=g.mat("oldwater",Color("426563"),.48,.2)

@@ -2,8 +2,24 @@ extends "res://city.gd"
 var breach_clock=0.
 var gate_lift=0.
 var hint=Label.new()
+const TARGETS=[Vector3(7,0,-24),Vector3(-15,0,-39),Vector3(15,0,-54)]
+const JOBS=["کیف امداد را از اتوبوس سمت راست بردار","کیف امداد را به درمانگاه خیابان ببر","در مرکز بی‌سیم درخواست نجات بفرست"]
+var job=0
+var marker=Label3D.new()
+func locate():
+	marker.visible=job<TARGETS.size()
+	if marker.visible:marker.position=TARGETS[job]+Vector3.UP*1.35
+func mission():
+	if job>=TARGETS.size():return "پیام نجات ارسال شد؛ مأموریت خیابان کامل است"
+	var d=Vector2(player.x,player.z).distance_to(Vector2(TARGETS[job].x,TARGETS[job].z))
+	if d<.95:
+		job+=1;coins+=15;persist();var save=ConfigFile.new();save.set_value("route","next",job);save.save("user://avenue.cfg");locate();return "هدف انجام شد   +۱۵ اعتبار"
+	return fa("مأموریت %d: %s   •   %d متر" % [job+1,JOBS[job],ceili(d)])
 func _ready():
 	district=preload("res://atrium.gd").new();anatomy=preload("res://inkcast.gd").new();crowd_limit=18;spawn_gap=.65;super();rain.hide();controls.add_child(hint);hint.position=Vector2(26,103);hint.add_theme_font_size_override("font_size",21);hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var saved=ConfigFile.new()
+	if saved.load("user://avenue.cfg")==OK:job=clampi(int(saved.get_value("route","next",0)),0,TARGETS.size())
+	add_child(marker);marker.text="◆";marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED;marker.modulate=Color("ffce68");marker.pixel_size=.009;locate()
 	for child in get_children():
 		if child is WorldEnvironment:
 			child.environment.fog_density=.015;child.environment.ambient_light_color=Color("d8d6bd");child.environment.ambient_light_energy=.54
@@ -21,5 +37,6 @@ func _process(dt):
 			if gate_lift==0.:play_sound("mutant_growl",district.gate.position)
 			gate_lift=minf(3.6,gate_lift+dt*1.4);district.gate.position.y=gate_lift
 			if not district.gate_open and gate_lift>2.1:district.gate_open=true;district.rebuild()
-		hint.text="محوطهٔ اتوبوس‌ها" if player.z< -15. else ("کرکره بالا می‌رود!" if gate_lift>0. and gate_lift<3.6 else ("بالکن بازار" if district.elevation(player)>3.3 else ("پشت پیشخوان پناه بگیر؛ شلیک مخفیگاهت را لو می‌دهد" if player.z>8 and absf(player.x)>3 else "بازار باران   •   پله‌ها در دو سوی آب‌نما")))
+		hint.text=("خیابان باران" if player.z< -29. else "محوطهٔ اتوبوس‌ها") if player.z< -15. else ("کرکره بالا می‌رود!" if gate_lift>0. and gate_lift<3.6 else ("بالکن بازار" if district.elevation(player)>3.3 else ("پشت پیشخوان پناه بگیر؛ شلیک مخفیگاهت را لو می‌دهد" if player.z>8 and absf(player.x)>3 else "بازار باران   •   پله‌ها در دو سوی آب‌نما")))
+		hint.text+="\n"+mission()
 	super(dt)

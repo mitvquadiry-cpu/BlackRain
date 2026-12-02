@@ -369,7 +369,7 @@ func shoot():
 	if not melee: play_sound(["shot_sidearm","shot_burst","shot_heavy"][slot],cam.global_position)
 	muzzle.light_energy=0 if melee else 2.4
 	gun.get_meta("flash").visible=not melee
-	gun.position.z=-.04
+	gun.position.z+=.035
 	gun.rotation.x=-.055
 	hit_flash=-.018
 	var best=null
@@ -460,7 +460,7 @@ func _process(dt):
 	chase.update(self,axis.length(),dt)
 	var hiding=district.sheltered(player) and noise_until<clock and holder==null
 	if not hiding:last_seen=player
-	gun.position.z=lerpf(gun.position.z,0,minf(dt*13,1))
+	# The chase rig places the weapon at the glove or the close-camera anchor.
 	muzzle.light_energy=maxf(0,muzzle.light_energy-dt*23)
 	if muzzle.light_energy<=0: gun.get_meta("flash").visible=false
 	if delay<=0 and remaining>0 and enemies.size()<crowd_limit: spawn(); delay=spawn_gap
@@ -539,7 +539,7 @@ func _process(dt):
 	rain.position=Vector3(player.x,0,player.z)
 	for l in lamps: l.visible=l.position.distance_squared_to(player)<520
 	_update_blood(dt)
-	gun.rotation.x=.85+sin(clock*18.0)*.012+hit_flash+(0.055 if cd>weapon_delay[slot]*.65 else 0.0)
+	gun.rotation.x=sin(clock*18.0)*.012+hit_flash+(0.055 if cd>weapon_delay[slot]*.65 else 0.0)
 	hit_flash=lerpf(hit_flash,0.0,dt*8.0)
 	var state="منطقهٔ %d    جان: %d    %s\nفشنگ: %d    اعتبار: %d    آلوده‌ها: %d" % [stage,maxi(hp,0),names[slot],ammo,coins,remaining+enemies.size()-corpses.size()]
 	if hiding:state+="    |    مخفی"

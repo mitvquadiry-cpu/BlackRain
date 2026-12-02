@@ -14,9 +14,9 @@ func mount(game):
 		var arm=Node3D.new();body.add_child(arm);arm.position.y=1.33
 		for part in pieces.slice(i*5+2,i*5+5):part.reparent(arm,true)
 		arm.rotation.x=-.85;arm.rotation.z=(.27 if i==1 else -.27)
-		if i==1:arm.add_child(hands);hands.position=arm.to_local(pieces[9].global_position)
-	game.gun.reparent(hands,false);game.gun.scale=Vector3.ONE*.55
-	game.gun.position=Vector3.ZERO;game.gun.rotation=Vector3(.85,PI,0)
+		if i==0:arm.add_child(hands);hands.position=arm.to_local(pieces[4].global_position)
+	game.gun.reparent(hands,false);game.gun.scale=Vector3.ONE*.94
+	game.gun.position=Vector3(0,.095,0)
 func update(game,amount,dt):
 	body.position=game.player-Vector3.UP*1.65;body.rotation.y=game.yaw+PI
 	stride+=amount*dt*10.;legs[0].rotation.x=sin(stride)*.55*amount;legs[1].rotation.x=-legs[0].rotation.x
@@ -27,4 +27,12 @@ func update(game,amount,dt):
 		if not game.district.street(p) or p.y<floor_y+.23 or p.y>game.district.ceiling(p)-.15:break
 		end=p
 	game.cam.position=end
-	body.visible=end.distance_to(focus)>.48;game.cam.near=.06
+	body.visible=end.distance_to(focus)>.88;game.cam.near=.06
+	if body.visible:
+		if game.gun.get_parent()!=hands:game.gun.reparent(hands,false)
+		hands.global_basis=Basis(Vector3.UP,game.yaw)*Basis(Vector3.RIGHT,game.pitch)
+		game.gun.position=Vector3(0,.105,-.08)
+	else:
+		if game.gun.get_parent()!=game.cam:game.gun.reparent(game.cam,false)
+		game.gun.position=Vector3(.22,-.2,-.42)
+	game.gun.rotation=Vector3.ZERO
