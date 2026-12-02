@@ -2,6 +2,7 @@ extends RefCounted
 # Local +Z faces the market. Identical seeds restore a neighbourhood on the way back.
 const LENGTH=48
 const SIGNS=["سینما مهتاب","قهوه‌خانهٔ پل","مهمانخانهٔ کاج","نانوایی سحر","پست شبانه","داروخانهٔ ساحل"]
+var forest=preload("res://wildwood.gd").new()
 var loaded={}
 var shapes={}
 var batch={}
@@ -11,21 +12,27 @@ var g
 var road
 var water
 func index(z):return maxi(0,floori((-63.-z)/LENGTH))
-func zone(i):return i%7
+func zone(i):return mini(i,6)
+func height_at(p):
+	if p.z<=-63. and absf(p.x)<7.:return 0.
+	return forest.ground(p)
 func walk(p):
 	var i=index(p.z);var t=fposmod(-63.-p.z,LENGTH);var x=absf(p.x)
-	if zone(i)==3:return x<6.8
-	return x<8.9 or (zone(i)<3 and absf(t-24.)<2.8 and x<27.)
+	if p.z<=-63. and zone(i)<3 and x>=9.6 and x<=21.4 and absf(t-24.)>3.2:return false
+	if p.z<=-63. and zone(i)==3 and x>=6.8 and x<=7.22:return false
+	return not forest.blocked(p)
 func prepare(game,surface):
 	g=game;road=surface
 	var fir=CylinderMesh.new();fir.top_radius=0;fir.bottom_radius=1;fir.height=1;fir.radial_segments=9;fir.rings=0
 	shapes={"box":BoxMesh.new(),"fir":fir};shapes.box.size=Vector3.ONE
 	for pair in [["brick","826455"],["plaster","a7a08c"],["slate","424b50"],["pine","2e5147"],["tip","466453"],["bark","53493d"],["verge","545e4b"],["stripe","ada991"],["paving","797a70"]]:g.mat(pair[0],Color(pair[1]))
-	water=ShaderMaterial.new();water.shader=preload("res://valley_water.gdshader")
-func stream(z):
-	var n=index(z)
+	water=ShaderMaterial.new();water.shader=preload("res://valley_water.gdshader");forest.setup(game,water)
+func stream(p):
+	forest.stream(p)
+	var n=index(p.z)
 	for k in loaded.keys():
-		if k<n-2 or k>n+3:loaded[k].queue_free();loaded.erase(k)
+		if k<n-2 or k>n+3 or absf(p.x)>150 or p.z>87:loaded[k].queue_free();loaded.erase(k)
+	if absf(p.x)>150 or p.z>87:return
 	for k in range(maxi(0,n-2),n+4):
 		if not loaded.has(k):build(k)
 func part(p,size,paint,kind="box",angle=0.):
@@ -39,15 +46,15 @@ func build(i):
 	for j in 8:part(Vector3(0,.012,-3-j*6),Vector3(.12,.018,2.5),"stripe")
 	for s in [-1,1]:
 		part(Vector3(s*6.38,.012,-24),Vector3(.1,.018,48),"stripe")
-		landscape(s,i,bridge)
+		# The shared forest heightfield now owns both riverbanks and distant ridges.
 		if bridge:
 			part(Vector3(s*6.98,1.05,-24),Vector3(.12,.16,48),"iron");part(Vector3(s*6.98,.48,-24),Vector3(.1,.11,48),"iron")
 			for j in 12:part(Vector3(s*6.98,.54,-2-j*4),Vector3(.17,1.08,.17),"stone")
 		elif mode<3:
 			part(Vector3(s*8.25,-.025,-24),Vector3(2.5,.14,48),"paving");part(Vector3(s*18,-.08,-24),Vector3(19,.14,6),"road")
 			for j in 2:house(s,-11-j*26,i*4+j+int(s+1))
-		if not bridge:
-			for j in (22 if mode>=4 else 8):
+		if mode<3:
+			for j in 8:
 				var x=rng.randf_range(9.8 if mode>=4 else 23.,29.);var z=-rng.randf_range(.3,47.7)
 				if mode<3 and absf(z+24)<4:continue
 				pine(s*x,z,rng.randf_range(5.3,12.))

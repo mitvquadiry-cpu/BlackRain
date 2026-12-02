@@ -5,15 +5,17 @@ var graph=AStar3D.new()
 var g
 var gate=Node3D.new()
 var gate_open=false
-func ceiling(p):return 16. if p.z>22. or p.z< -15. else (3.85 if p.z>8 else 8.)
+func ceiling(p):return elevation(p)+50. if valley.forest.wild(p) else (16. if p.z>22. or p.z< -15. else (3.85 if p.z>8 else 8.))
 func elevation(p):
+	if valley.forest.wild(p):return valley.height_at(p)
 	var x=absf(p.x)
 	if p.z>=7.9 or p.z< -14.4:return 0.
 	if x>=8.6:return 3.48
 	if x>=6.3 and x<8.6 and p.z<=4.:return clampf((4.-p.z)/8.,0,1)*3.48 if p.z>=-4. else (3.48 if p.z>=-6. else 0.)
 	return 0.
-func sheltered(p):return p.z>11.6 and absf(p.x)>3.6
+func sheltered(p):return not valley.forest.wild(p) and p.z>11.6 and absf(p.x)>3.6
 func street(p):
+	if valley.forest.wild(p):return valley.walk(p)
 	var x=absf(p.x);var z=p.z
 	if z< -15.65:return outside_walk(p)
 	if z< -14.4:return gate_open and x<2.85
@@ -51,6 +53,12 @@ func rebuild():
 			for off in [1,37,36,38]:
 				if graph.has_point(id-off) and p.distance_to(graph.get_point_position(id-off))<1.65 and walk_edge(p,graph.get_point_position(id-off)):graph.connect_points(id,id-off)
 func waypoint(a,b):
+	if valley.forest.wild(a) and valley.forest.wild(b):
+		var dir=Vector3(b.x-a.x,0,b.z-a.z).normalized()
+		for turn in [0.,.52,-.52,1.,-1.,1.52,-1.52]:
+			var q=a+dir.rotated(Vector3.UP,turn)*minf(2.4,a.distance_to(b));q.y=elevation(q)
+			if walk_edge(a,q):return q
+		return a
 	if walk_edge(a,b):return b
 	if a.z<=-63. or b.z<=-63.:
 		if a.z<=-63. and absf(a.x)>7.:return Vector3(0,0,a.z)

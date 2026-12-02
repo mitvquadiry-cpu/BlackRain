@@ -29,7 +29,12 @@ func _ready():
 func start_wave():
 	super();remaining+=10;breach_clock=0.;gate_lift=0.;district.gate_open=false;district.gate.position.y=0.;district.rebuild()
 	if direct_city:
-		player=Vector3(0,1.65,-74.);last_seen=player;gate_lift=3.6;district.gate_open=true;district.gate.position.y=3.6;district.rebuild();district.valley.stream(player.z);chase.update(self,0,0)
+		player=Vector3(0,1.65,-74.)
+		if get_tree().get_meta("wood_start",false):
+			player=Vector3(79.,0,-282.);district.valley.stream(player)
+			while not district.street(player):player.x+=.55
+			player.y=district.elevation(player)+1.65
+		last_seen=player;gate_lift=3.6;district.gate_open=true;district.gate.position.y=3.6;district.rebuild();district.valley.stream(player);chase.update(self,0,0)
 		remaining+=60
 		for i in 10:spawn()
 		return
@@ -37,11 +42,19 @@ func start_wave():
 		super.spawn();var e=enemies.back();e.at_gate=true;e.node.position=Vector3((i%4-1.5)*1.15,0,-16.5-floori(i/4)*1.43);e.node.rotation.y=.1*sin(i*3.)
 func spawn():
 	super();var e=enemies.back()
-	if not district.gate_open and e.node.position.z< -14.4:e.node.position=Vector3(4.6,0,-9.)
+	if district.valley.forest.wild(player) and absf(player.x)>29.:
+		# Place reinforcements at a nearby treeline rather than in sight on the road.
+		var wood=district.valley.forest
+		for attempt in 16:
+			var seed_pos=player+Vector3.FORWARD.rotated(Vector3.UP,rng.randf()*TAU)*rng.randf_range(15.,26.);var list=wood.trunks.get(wood.cell_at(seed_pos),[])
+			if list.is_empty():continue
+			var q=list[0]+Vector3(.9,0,.6);q.y=district.elevation(q)
+			if district.street(q):e.node.position=q;break
+	if not district.gate_open and not district.valley.forest.wild(e.node.position) and e.node.position.z< -14.4:e.node.position=Vector3(4.6,0,-9.)
 func _process(dt):
 	if active:
-		if player.z< -32.:district.valley.stream(player.z)
-		if player.z<= -63.:
+		if player.z< -32. or district.valley.forest.wild(player):district.valley.stream(player)
+		if district.valley.forest.wild(player):
 			crowd_limit=26;spawn_gap=.34;remaining=maxi(remaining,32)
 			for e in enemies.duplicate():
 				if not e.dead and e.node.position.distance_to(player)>52.:enemies.erase(e);e.node.queue_free()
@@ -54,7 +67,9 @@ func _process(dt):
 		hint.text=("خیابان باران" if player.z< -29. else "محوطهٔ اتوبوس‌ها") if player.z< -15. else ("کرکره بالا می‌رود!" if gate_lift>0. and gate_lift<3.6 else ("بالکن بازار" if district.elevation(player)>3.3 else ("پشت پیشخوان پناه بگیر؛ شلیک مخفیگاهت را لو می‌دهد" if player.z>8 and absf(player.x)>3 else "بازار باران   •   پله‌ها در دو سوی آب‌نما")))
 		if player.z>22.:hint.text="حیاط پشتی   •   خروج اضطراری بازار"
 		elif player.z>14.6 and absf(player.x)>3.:hint.text="اتاق نگهبانی" if player.x>0 else "بایگانی بازار"
-		if player.z<= -63.:
+		if district.valley.forest.wild(player) and (absf(player.x)>26. or player.z>=36.):
+			hint.text="رودباران   •   "+("گذرگاه رود" if player.y<1.13 else ("خط‌الرأس جنگل" if player.y>11. else "جنگل آزاد"))+"\nبازگشت به جاده: "+fa("%d متر" % roundi(absf(player.x)))
+		elif player.z<= -63.:
 			var section=district.valley.zone(district.valley.index(player.z));hint.text="رودباران   •   "+(["خیابان سینما","محلهٔ مهمانخانه","بازار ساحل","پل رودخانه","جادهٔ کاج‌ها","گردنهٔ مه","جنگل شمالی"][section])+"\nجاده را دنبال کن؛ آلوده‌ها از راه می‌رسند"
 		else:hint.text+="\n"+mission()
 	super(dt)
