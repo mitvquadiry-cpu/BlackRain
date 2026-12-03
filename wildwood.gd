@@ -16,9 +16,16 @@ var batch={}
 var forms={}
 var rng=RandomNumberGenerator.new()
 var g
+var indices=PackedInt32Array()
+var river_plane=PlaneMesh.new()
 var water
 func setup(game,w):
 	g=game;water=w;relief.seed=2187;relief.frequency=.009;relief.fractal_octaves=3;groves.seed=907;groves.frequency=.025;groves.fractal_octaves=2
+	river_plane.size=Vector2(S,S)
+	for j in N-1:
+		for i in N-1:
+			var n=j*N+i
+			indices.append_array(PackedInt32Array([n,n+1,n+N,n+1,n+N+1,n+N]))
 	terrain.vertex_color_use_as_albedo=true;terrain.roughness=.96
 	var leaf=SphereMesh.new();leaf.radial_segments=8;leaf.rings=3;leaf.radius=.5;leaf.height=1.
 	var cone=CylinderMesh.new();cone.radial_segments=10;cone.rings=0;cone.bottom_radius=.5;cone.top_radius=0;cone.height=1
@@ -72,20 +79,22 @@ func add(kind,mat,p,scale,turn=0.,tilt=0.):
 	batch[id].append(Transform3D(Basis(Vector3.UP,turn)*Basis(Vector3.FORWARD,tilt)*Basis.from_scale(scale),p))
 func build(k):
 	var obj=Node3D.new();g.add_child(obj);tiles[k]=obj;var o=origin(k);obj.position=o;batch={};cells[k]=[];rng.seed=hash(k)^913657
-	var h=grid(k);var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var h=grid(k);var verts=PackedVector3Array();var norms=PackedVector3Array();var colors=PackedColorArray();verts.resize(N*N);norms.resize(N*N);colors.resize(N*N)
+	var moss=Color("425e49");var crest=Color("899080");var gravel=Color("958771")
 	for j in N:
 		for i in N:
-			var y=h[j*N+i];var c=Color("59654d").lerp(Color("7d8068"),clampf(.35+y*.025+groves.get_noise_2d(o.x+i*4,o.z+j*4)*.48,0.,1.));st.set_color(c);st.add_vertex(Vector3(i*4,y,j*4))
-	for j in 12:
-		for i in 12:
-			var n=j*N+i
-			for ix in [n,n+1,n+N,n+1,n+N+1,n+N]:st.add_index(ix)
-	st.generate_normals();var mesh=MeshInstance3D.new();mesh.mesh=st.commit();mesh.material_override=terrain;obj.add_child(mesh)
+			var n=j*N+i;var y=h[n];var x=o.x+i*STEP;var z=o.z+j*STEP
+			var left=h[n-1] if i>0 else sample(x-STEP,z);var right=h[n+1] if i<N-1 else sample(x+STEP,z)
+			var back=h[n-N] if j>0 else sample(x,z-STEP);var front=h[n+N] if j<N-1 else sample(x,z+STEP)
+			verts[n]=Vector3(i*STEP,y,j*STEP);norms[n]=Vector3(left-right,2*STEP,back-front).normalized()
+			colors[n]=moss.lerp(crest,clampf(.18+y*.033+(1.-norms[n].y)*1.8,0.,1.)).lerp(gravel,1.-smoothstep(-.48,-.20,y))
+	var arrays=[];arrays.resize(Mesh.ARRAY_MAX);arrays[Mesh.ARRAY_VERTEX]=verts;arrays[Mesh.ARRAY_NORMAL]=norms;arrays[Mesh.ARRAY_COLOR]=colors;arrays[Mesh.ARRAY_INDEX]=indices
+	var land=ArrayMesh.new();land.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays);var mesh=MeshInstance3D.new();mesh.mesh=land;mesh.material_override=terrain;obj.add_child(mesh)
 	var flooded=false
 	for level in h:
 		if level<-.52:flooded=true;break
 	if flooded:
-		var sheet=MeshInstance3D.new();var plane=PlaneMesh.new();plane.size=Vector2(48,48);sheet.mesh=plane;sheet.position=Vector3(24,-.52,24);sheet.material_override=water;obj.add_child(sheet)
+		var sheet=MeshInstance3D.new();sheet.mesh=river_plane;sheet.position=Vector3(24,-.52,24);sheet.material_override=water;obj.add_child(sheet)
 	var birches=groves.get_noise_2d(o.x,o.z)>.04;var count=rng.randi_range(28,50);var landmark=rng.randf()<.22 and absf(o.x+24)>68.
 	for j in count:
 		var q=Vector3(rng.randf_range(.8,47.2),0,rng.randf_range(.8,47.2));var p=o+q;var ax=absf(p.x);q.y=ground(p)
@@ -95,6 +104,8 @@ func build(k):
 		trunks[c]=[p];cells[k].append(c);var ht=rng.randf_range(4.,12.);var birch=birches!=(rng.randf()<.15);var rot=rng.randf()*TAU
 		add("box","birch" if birch else "timber",q+Vector3.UP*ht*.25,Vector3(.38,ht*.52,.38),rot)
 		if birch:
+			for side in [-1,1]:
+				add("box","birch",q+Vector3(side*cos(rot)*ht*.055,ht*.48,-side*sin(rot)*ht*.055),Vector3(.16,ht*.30,.16),rot,side*.43)
 			for a in 3:add("leaf","crown",q+Vector3(cos(rot+a)*.86,ht*(.58+a*.08),sin(rot+a)*.86),Vector3(ht*.34,ht*.43,ht*.35),rot)
 		else:
 			for a in 3:add("cone","cedar" if a<2 else "needle",q+Vector3.UP*ht*(.39+.21*a),Vector3(ht*(.51-.09*a),ht*.54,ht*(.51-.09*a)),rot+a)

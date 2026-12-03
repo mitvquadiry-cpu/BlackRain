@@ -33,8 +33,10 @@ func stream(p):
 	for k in loaded.keys():
 		if k<n-2 or k>n+3 or absf(p.x)>150 or p.z>87:loaded[k].queue_free();loaded.erase(k)
 	if absf(p.x)>150 or p.z>87:return
-	for k in range(maxi(0,n-2),n+4):
-		if not loaded.has(k):build(k)
+	# One street section per frame, nearest first, instead of a whole district on entry.
+	for offset in [0,1,-1,2,-2,3]:
+		var k=n+offset
+		if k>=0 and not loaded.has(k):build(k);break
 func part(p,size,paint,kind="box",angle=0.):
 	var key=kind+":"+paint
 	if not batch.has(key):batch[key]=[]
@@ -77,6 +79,14 @@ func house(s,z,id):
 		for f in floors:
 			var y=4.12+2.65*f;part(Vector3(s*10,y,wz),Vector3(.25,1.7,1.6),"amber" if rng.randf()<.19 else "panes");part(Vector3(s*9.88,y-.9,wz),Vector3(.48,.14,1.93),"paving");part(Vector3(s*9.86,y,wz),Vector3(.07,1.72,.09),"slate")
 	part(Vector3(s*9.62,2.8,z),Vector3(1.25,.22,w-.4),"slate");part(Vector3(s*9.91,3.24,z),Vector3(.38,.73,5.8),"iron")
+	# The store awnings and their illuminated edges share the existing material batches.
+	var accent="blue" if id%2 else "amber"
+	for b in [-1,1]:
+		var bay=z+b*w*.26
+		part(Vector3(s*9.32,2.57,bay),Vector3(1.52,.16,w*.35),"slate")
+		part(Vector3(s*8.58,2.55,bay),Vector3(.065,.09,w*.35),accent)
+		part(Vector3(s*9.83,1.95,bay),Vector3(.16,.07,w*.32),"paving")
+	part(Vector3(s*10.02,h-.34,z),Vector3(.31,.19,w+.12),"paving")
 	var label=Label3D.new();root.add_child(label);label.position=Vector3(s*9.69,3.24,z);label.rotation.y=-s*PI/2;label.text=SIGNS[id%SIGNS.size()];label.pixel_size=.008;label.modulate=Color("ffd6a1");label.outline_size=0
 func landscape(s,i,bridge):
 	# Continuous bank and ridge profiles use absolute distance, not the chunk seed.
