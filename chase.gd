@@ -3,6 +3,7 @@ var rig=preload("res://inkcast.gd").new()
 var body=Node3D.new()
 var legs=[]
 var hands=Node3D.new()
+var lift=0.
 var stride=0.
 func mount(game):
 	game.add_child(body);rig.observer(body)
@@ -18,8 +19,12 @@ func mount(game):
 	game.gun.reparent(hands,false);game.gun.scale=Vector3.ONE*.94
 	game.gun.position=Vector3(0,.095,0)
 func update(game,amount,dt):
-	body.position=game.player-Vector3.UP*1.65;body.rotation.y=game.yaw+PI
-	stride+=amount*dt*10.;legs[0].rotation.x=sin(stride)*.55*amount;legs[1].rotation.x=-legs[0].rotation.x
+	var heading=game.yaw+PI
+	body.rotation.y=heading if dt==0 else lerp_angle(body.rotation.y,heading,1.-exp(-16.*dt))
+	stride=fmod(stride+amount*dt*10.,TAU);var swing=sin(stride)*amount
+	lift=0. if dt==0 else lerpf(lift,(1.-cos(stride*2.))*.018*amount,1.-exp(-16.*dt))
+	body.position=game.player-Vector3.UP*(1.65-lift);body.rotation.z=.027*swing
+	legs[0].rotation.x=swing*.55;legs[1].rotation.x=-legs[0].rotation.x
 	game.cam.rotation=Vector3(game.pitch,game.yaw,0)
 	var focus=game.player+Vector3.UP*.18;var offset=game.cam.basis*Vector3(.55,.26,2.85);var end=focus
 	for i in range(1,21):

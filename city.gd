@@ -65,6 +65,7 @@ var weapon_capacity=[15,36,8]
 var weapon_damage=[3,2,8]
 var weapon_delay=[.34,.115,.78]
 var reloading=false
+var walking=Vector2.ZERO
 var weapon_parts: Array = []
 # All infected meshes define their face along local +Z. Keep movement and mesh orientation in one contract.
 func face_forward(v:Vector3) -> float:
@@ -73,6 +74,8 @@ func face_forward(v:Vector3) -> float:
 func mat(key:String, color:Color, metallic=0.0, rough=.6, emission=0.0):
 	if mats.has(key): return mats[key]
 	var m = StandardMaterial3D.new()
+	m.diffuse_mode=BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode=BaseMaterial3D.SPECULAR_TOON
 	m.albedo_color=color
 	m.metallic=metallic
 	m.roughness=rough
@@ -279,6 +282,7 @@ func menu():
 	fire_id=-1
 	move_id=-1
 	look_id=-1
+	walking=Vector2.ZERO
 	stick=Vector2.ZERO
 	overlay.show()
 	for child in overlay.get_children(): overlay.remove_child(child); child.queue_free()
@@ -454,10 +458,12 @@ func _process(dt):
 	yaw+=(int(Input.is_key_pressed(KEY_LEFT))-int(Input.is_key_pressed(KEY_RIGHT)))*dt*2.2
 	pitch=clampf(pitch+(int(Input.is_key_pressed(KEY_UP))-int(Input.is_key_pressed(KEY_DOWN)))*dt*1.5,-1.2,1.2)
 	axis=axis.limit_length(1.)
+	walking=walking.move_toward(axis,dt*(11. if axis==Vector2.ZERO else 7.))
+	var before_step=player
 	voice_delay-=dt
-	player=district.slide(player,Vector3(axis.x,0,axis.y).rotated(Vector3.UP,yaw)*dt*(.28 if holder!=null else 4.0))
+	player=district.slide(player,Vector3(walking.x,0,walking.y).rotated(Vector3.UP,yaw)*dt*(.28 if holder!=null else 4.0))
 	player.y=district.elevation(player)+1.65
-	chase.update(self,axis.length(),dt)
+	chase.update(self,clampf(Vector2(player.x-before_step.x,player.z-before_step.z).length()/maxf(.0001,dt*4.),0.,1.),dt)
 	var hiding=district.sheltered(player) and noise_until<clock and holder==null
 	if not hiding:last_seen=player
 	# The chase rig places the weapon at the glove or the close-camera anchor.
@@ -465,6 +471,8 @@ func _process(dt):
 	if muzzle.light_energy<=0: gun.get_meta("flash").visible=false
 	if delay<=0 and remaining>0 and enemies.size()<crowd_limit: spawn(); delay=spawn_gap
 	if cd<=0 and (fire_id!=-1 or Input.is_key_pressed(KEY_SPACE)): shoot()
+	var target=last_seen if hiding else player
+	target.y=district.elevation(target)
 	for e in enemies:
 		var n=e.node
 		if not e.dead and n.position.distance_to(player)>48: e.route=minf(e.route,.55)
@@ -474,8 +482,6 @@ func _process(dt):
 			e.body.position.y=lerpf(e.body.position.y,-.52,minf(dt*3.0,1.0))
 			if e.death>12.0: n.queue_free(); enemies.erase(e); corpses.erase(n)
 			continue
-		var target=last_seen if hiding else player
-		target=Vector3(target.x,district.elevation(target),target.z)
 		var d=target-n.position
 		if e.get("at_gate",false) and not district.get("gate_open"):continue
 		e.route-=dt

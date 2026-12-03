@@ -6,7 +6,7 @@ boot_splash/fullsize=true
 config/icon="res://assets/quarantine-icon.png"
 config/name="Black Rain: Quarantine"
 config/name_localized={"fa": "ممد در شهر زامبی ها ۱"}
-run/main_scene="res://boot.tscn"
+run/main_scene="res://atrium.tscn"
 config/features=PackedStringArray("4.3", "Mobile")
 [internationalization]
 locale/fallback="fa"

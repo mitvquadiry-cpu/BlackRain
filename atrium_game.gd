@@ -1,5 +1,6 @@
 extends "res://city.gd"
 var direct_city=false
+var hint_tick=0.
 var breach_clock=0.
 var gate_lift=0.
 var hint=Label.new()
@@ -25,7 +26,7 @@ func _ready():
 	for child in get_children():
 		if child is WorldEnvironment:
 			var sky_mat=ShaderMaterial.new();sky_mat.shader=preload("res://mall_sky.gdshader");var night=Sky.new();night.sky_material=sky_mat;child.environment.sky=night;child.environment.background_mode=Environment.BG_SKY
-			child.environment.fog_density=.013;child.environment.ambient_light_color=Color("b9c9d4");child.environment.ambient_light_energy=.49;child.environment.fog_sky_affect=.17
+			child.environment.fog_density=.013;child.environment.ambient_light_color=Color("b9c9d4");child.environment.ambient_light_energy=.49;child.environment.fog_sky_affect=.06
 func start_wave():
 	super();remaining+=10;breach_clock=0.;gate_lift=0.;district.gate_open=false;district.gate.position.y=0.;district.rebuild()
 	if direct_city:
@@ -64,6 +65,12 @@ func _process(dt):
 			if gate_lift==0.:play_sound("mutant_growl",district.gate.position)
 			gate_lift=minf(3.6,gate_lift+dt*1.4);district.gate.position.y=gate_lift
 			if not district.gate_open and gate_lift>2.1:district.gate_open=true;district.rebuild()
+		hint_tick-=dt
+		if hint_tick<=0.:
+			hint_tick=.10
+			update_region_hint()
+	super(dt)
+func update_region_hint():
 		hint.text=("خیابان باران" if player.z< -29. else "محوطهٔ اتوبوس‌ها") if player.z< -15. else ("کرکره بالا می‌رود!" if gate_lift>0. and gate_lift<3.6 else ("بالکن بازار" if district.elevation(player)>3.3 else ("پشت پیشخوان پناه بگیر؛ شلیک مخفیگاهت را لو می‌دهد" if player.z>8 and absf(player.x)>3 else "بازار باران   •   پله‌ها در دو سوی آب‌نما")))
 		if player.z>22.:hint.text="حیاط پشتی   •   خروج اضطراری بازار"
 		elif player.z>14.6 and absf(player.x)>3.:hint.text="اتاق نگهبانی" if player.x>0 else "بایگانی بازار"
@@ -72,4 +79,3 @@ func _process(dt):
 		elif player.z<= -63.:
 			var section=district.valley.zone(district.valley.index(player.z));hint.text="رودباران   •   "+(["خیابان سینما","محلهٔ مهمانخانه","بازار ساحل","پل رودخانه","جادهٔ کاج‌ها","گردنهٔ مه","جنگل شمالی"][section])+"\nجاده را دنبال کن؛ آلوده‌ها از راه می‌رسند"
 		else:hint.text+="\n"+mission()
-	super(dt)
