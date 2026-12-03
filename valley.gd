@@ -26,7 +26,7 @@ func prepare(game,surface):
 	var fir=CylinderMesh.new();fir.top_radius=0;fir.bottom_radius=1;fir.height=1;fir.radial_segments=9;fir.rings=0
 	shapes={"box":BoxMesh.new(),"fir":fir};shapes.box.size=Vector3.ONE
 	for pair in [["brick","826455"],["plaster","a7a08c"],["slate","424b50"],["pine","2e5147"],["tip","466453"],["bark","53493d"],["verge","545e4b"],["stripe","ada991"],["paving","797a70"]]:g.mat(pair[0],Color(pair[1]))
-	water=ShaderMaterial.new();water.shader=preload("res://valley_water.gdshader");forest.setup(game,water)
+	water=ShaderMaterial.new();water.shader=preload("res://valley_water.gdshader");forest.setup(game,water);shapes.fir=forest.forms.cone;shapes.wood=forest.forms.wood
 func stream(p):
 	var n=index(p.z)
 	for k in loaded.keys():
@@ -68,9 +68,9 @@ func build(i):
 		for j in mm.instance_count:mm.set_instance_transform(j,batch[key][j])
 		var obj=MultiMeshInstance3D.new();obj.multimesh=mm;obj.material_override=road if a[1]=="road" else g.mats[a[1]];root.add_child(obj)
 func pine(x,z,h):
-	part(Vector3(x,h*.22,z),Vector3(.36,h*.45,.36),"bark")
+	part(Vector3(x,0,z),Vector3.ONE*h,"bark","wood")
 	for j in 3:
-		var r=h*(.23-.047*j);part(Vector3(x,h*(.38+.20*j),z),Vector3(r,h*(.57-.05*j),r),"tip" if j==2 else "pine","fir")
+		var r=h*(.23-.047*j);part(Vector3(x,h*(.38+.20*j),z),Vector3(r*2,h*(.57-.05*j),r*2),"tip" if j==2 else "pine","fir")
 func house(s,z,id):
 	var floors=rng.randi_range(1,3);var h=3.+floors*2.65;var x=s*15.6;var w=rng.randf_range(13.8,17.8)
 	part(Vector3(x,h*.5,z),Vector3(11,h,w),"brick" if id%2==0 else "plaster");part(Vector3(x,h+.12,z),Vector3(11.5,.32,w+.6),"slate");part(Vector3(x+2*s,h+.92,z+3),Vector3(.9,1.8,1.1),"brick")
@@ -88,7 +88,7 @@ func house(s,z,id):
 		part(Vector3(s*8.58,2.55,bay),Vector3(.065,.09,w*.35),accent)
 		part(Vector3(s*9.83,1.95,bay),Vector3(.16,.07,w*.32),"paving")
 	part(Vector3(s*10.02,h-.34,z),Vector3(.31,.19,w+.12),"paving")
-	var label=Label3D.new();root.add_child(label);label.position=Vector3(s*9.69,3.24,z);label.rotation.y=-s*PI/2;label.text=SIGNS[id%SIGNS.size()];label.pixel_size=.008;label.modulate=Color("ffd6a1");label.outline_size=0
+	var label=Label3D.new();label.shaded=true;root.add_child(label);label.position=Vector3(s*9.69,3.24,z);label.rotation.y=-s*PI/2;label.text=SIGNS[id%SIGNS.size()];label.pixel_size=.008;label.modulate=Color("ffd6a1");label.outline_size=0
 func landscape(s,i,bridge):
 	# Continuous bank and ridge profiles use absolute distance, not the chunk seed.
 	var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES);var last=[]

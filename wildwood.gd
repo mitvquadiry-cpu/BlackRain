@@ -30,8 +30,8 @@ func setup(game,w):
 			indices.append_array(PackedInt32Array([n,n+1,n+N,n+1,n+N+1,n+N]))
 	terrain.vertex_color_use_as_albedo=true;terrain.roughness=.96
 	var leaf=SphereMesh.new();leaf.radial_segments=8;leaf.rings=3;leaf.radius=.5;leaf.height=1.
-	var cone=CylinderMesh.new();cone.radial_segments=10;cone.rings=0;cone.bottom_radius=.5;cone.top_radius=0;cone.height=1
-	forms={"box":BoxMesh.new(),"cone":cone,"leaf":leaf};forms.box.size=Vector3.ONE
+	var tree=preload("res://night_trees.gd")
+	forms={"box":BoxMesh.new(),"cone":tree.needles(),"wood":tree.wood(),"leaf":leaf};forms.box.size=Vector3.ONE
 	for a in [["cedar","244a42"],["needle","446856"],["birch","b1b0a0"],["crown","64774e"],["rock","65716d"],["fern","677c52"],["timber","665448"]]:g.mat(a[0],Color(a[1]))
 func wild(p):return p.z<=-63. or absf(p.x)>=32. or p.z>=36.
 func key(p):return Vector2i(floori(p.x/S),floori((p.z+63.)/S))
@@ -101,7 +101,7 @@ func build(k):
 		if level<-.52:flooded=true;break
 	if flooded:
 		var sheet=MeshInstance3D.new();sheet.mesh=river_plane;sheet.position=Vector3(24,-.52,24);sheet.material_override=water;obj.add_child(sheet)
-	var birches=groves.get_noise_2d(o.x,o.z)>.04;var count=rng.randi_range(28,50);var landmark=rng.randf()<.22 and absf(o.x+24)>68.
+	var birches=groves.get_noise_2d(o.x,o.z)>.04;var count=rng.randi_range(58,86);var landmark=rng.randf()<.22 and absf(o.x+24)>68.
 	await next_slice
 	for j in count:
 		if j>0 and j%12==0:await next_slice
@@ -110,10 +110,9 @@ func build(k):
 		var c=cell_at(p)
 		if trunks.has(c):continue
 		trunks[c]=[p];cells[k].append(c);var ht=rng.randf_range(4.,12.);var birch=birches!=(rng.randf()<.15);var rot=rng.randf()*TAU
-		add("box","birch" if birch else "timber",q+Vector3.UP*ht*.25,Vector3(.38,ht*.52,.38),rot)
+		add("wood","birch" if birch else "timber",q,Vector3.ONE*ht,rot)
 		if birch:
-			for side in [-1,1]:
-				add("box","birch",q+Vector3(side*cos(rot)*ht*.055,ht*.48,-side*sin(rot)*ht*.055),Vector3(.16,ht*.30,.16),rot,side*.43)
+			if rng.randf()<.18:continue # Bare, forked snags among the leafy crowns.
 			for a in 3:add("leaf","crown",q+Vector3(cos(rot+a)*.86,ht*(.58+a*.08),sin(rot+a)*.86),Vector3(ht*.34,ht*.43,ht*.35),rot)
 		else:
 			for a in 3:add("cone","cedar" if a<2 else "needle",q+Vector3.UP*ht*(.39+.21*a),Vector3(ht*(.51-.09*a),ht*.54,ht*(.51-.09*a)),rot+a)
@@ -131,5 +130,5 @@ func build(k):
 		groups+=1
 		var a=id.split(":");var mm=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=forms[a[0]];mm.instance_count=batch[id].size()
 		for j in mm.instance_count:mm.set_instance_transform(j,batch[id][j])
-		var m=MultiMeshInstance3D.new();m.multimesh=mm;m.material_override=g.mats[a[1]];obj.add_child(m)
+		var m=MultiMeshInstance3D.new();m.visibility_range_end=72.;m.multimesh=mm;m.material_override=g.mats[a[1]];obj.add_child(m)
 	building=false

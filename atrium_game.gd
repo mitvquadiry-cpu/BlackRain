@@ -1,4 +1,9 @@
 extends "res://city.gd"
+var blackout=false
+var night_env=Environment.new()
+var dark_lights={}
+var glowing=[]
+var old_far=4000.
 var direct_city=false
 var hint_tick=0.
 var breach_clock=0.
@@ -27,6 +32,22 @@ func _ready():
 		if child is WorldEnvironment:
 			var sky_mat=ShaderMaterial.new();sky_mat.shader=preload("res://mall_sky.gdshader");var night=Sky.new();night.sky_material=sky_mat;child.environment.sky=night;child.environment.background_mode=Environment.BG_SKY
 			child.environment.fog_density=.013;child.environment.ambient_light_color=Color("b9c9d4");child.environment.ambient_light_energy=.49;child.environment.fog_sky_affect=.06
+	night_env.background_mode=Environment.BG_COLOR;night_env.background_color=Color.BLACK
+	night_env.ambient_light_source=Environment.AMBIENT_SOURCE_DISABLED;night_env.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
+	night_env.fog_enabled=true;night_env.fog_density=.028;night_env.fog_light_color=Color.BLACK;night_env.fog_light_energy=0
+	old_far=cam.far
+	for light in find_children("*","Light3D",true,false):
+		if not light is SpotLight3D:dark_lights[light]=light.light_cull_mask
+	for m in mats.values():
+		if m is StandardMaterial3D and m.emission_enabled:glowing.append(m)
+	for label in find_children("*","Label3D",true,false):label.shaded=true
+	set_outside(player.z < -15. or player.z>22. or district.valley.forest.wild(player))
+func set_outside(outside):
+	if blackout==outside:return
+	blackout=outside;cam.environment=night_env if outside else null;cam.far=46. if outside else old_far
+	for l in dark_lights:l.light_cull_mask=0 if outside else dark_lights[l]
+	for m in glowing:m.emission_enabled=not outside
+	district.valley.road.set_shader_parameter("street_glow",0. if outside else 1.)
 func start_wave():
 	super();remaining+=10;breach_clock=0.;gate_lift=0.;district.gate_open=false;district.gate.position.y=0.;district.rebuild()
 	if direct_city:
@@ -54,6 +75,7 @@ func spawn():
 	if not district.gate_open and not district.valley.forest.wild(e.node.position) and e.node.position.z< -14.4:e.node.position=Vector3(4.6,0,-9.)
 func _process(dt):
 	if active:
+		set_outside(player.z < -15. or player.z>22. or district.valley.forest.wild(player))
 		if player.z< -32. or district.valley.forest.wild(player):district.valley.stream(player)
 		if district.valley.forest.wild(player):
 			crowd_limit=26;spawn_gap=.34;remaining=maxi(remaining,32)
