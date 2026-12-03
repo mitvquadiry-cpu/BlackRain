@@ -78,10 +78,10 @@ func _process(dt):
 		set_outside(player.z < -15. or player.z>22. or district.valley.forest.wild(player))
 		if player.z< -32. or district.valley.forest.wild(player):district.valley.stream(player)
 		if district.valley.forest.wild(player):
-			crowd_limit=26;spawn_gap=.34;remaining=maxi(remaining,32)
+			crowd_limit=30;spawn_gap=.34;remaining=maxi(remaining,40)
 			for e in enemies.duplicate():
 				if not e.dead and e.node.position.distance_to(player)>52.:enemies.erase(e);e.node.queue_free()
-		else:crowd_limit=18;spawn_gap=.65
+		else:crowd_limit=22;spawn_gap=.60
 		breach_clock+=dt
 		if player.z< -9. or breach_clock>42. or gate_lift>0.:
 			if gate_lift==0.:play_sound("mutant_growl",district.gate.position)

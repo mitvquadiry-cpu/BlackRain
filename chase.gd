@@ -26,8 +26,10 @@ func update(game,amount,dt):
 	body.position=game.player-Vector3.UP*(1.65-lift);body.rotation.z=.027*swing
 	legs[0].rotation.x=swing*.55;legs[1].rotation.x=-legs[0].rotation.x
 	game.cam.rotation=Vector3(game.pitch,game.yaw,0)
-	var focus=game.player+Vector3.UP*.18;var offset=game.cam.basis*Vector3(.55,.26,2.85);var end=focus
-	for i in range(1,21):
+	game.cam.fov=lerpf(game.cam.fov,52. if game.aiming else 70.,1.-exp(-14.*dt))
+	game.torch.rotation=game.cam.rotation;game.torch.position=game.player+game.cam.basis*Vector3(.18,-.14,-.29)
+	var focus=game.player if game.aiming else game.player+Vector3.UP*.18;var offset=game.cam.basis*Vector3(.55,.26,2.85);var end=focus
+	for i in range(1,1 if game.aiming else 21):
 		var p=focus+offset*i/20.;var floor_y=game.district.elevation(p)
 		if not game.district.street(p) or p.y<floor_y+.23 or p.y>game.district.ceiling(p)-.15:break
 		end=p
@@ -42,5 +44,5 @@ func update(game,amount,dt):
 		game.gun.position=Vector3(0,.16*game.gun.scale.y,-.09*game.gun.scale.z)
 	else:
 		if game.gun.get_parent()!=game.cam:game.gun.reparent(game.cam,false)
-		game.gun.position=Vector3(.145,-.135,-.30)
+		game.gun.position=Vector3(0,-.145*game.gun.scale.y,-.32) if game.aiming else Vector3(.145,-.135,-.30)
 	game.gun.rotation=Vector3.ZERO

@@ -22,6 +22,10 @@ var hud = Label.new()
 var notice = Label.new()
 var overlay = ColorRect.new()
 var controls = Control.new()
+var pad=preload("res://move_pad.gd").new()
+var aiming=false
+var aim_btn=Button.new()
+var torch=SpotLight3D.new()
 var stick = Vector2.ZERO
 var anchor = Vector2.ZERO
 var move_id = -1
@@ -155,7 +159,7 @@ func _ready():
 	var ice=mats.blue
 	add_child(cam)
 	cam.fov=70
-	var torch=SpotLight3D.new(); torch.position=Vector3(.23,-.17,-.20); torch.light_color=Color("ffedcd"); torch.light_energy=4.2; torch.spot_range=23; torch.spot_angle=32; torch.spot_angle_attenuation=1.25; torch.shadow_enabled=true; cam.add_child(torch)
+	torch.position=Vector3(.23,-.17,-.20); torch.light_color=Color("fff1da"); torch.light_energy=5.3; torch.spot_range=28; torch.spot_angle=29; torch.spot_angle_attenuation=1.5; torch.shadow_enabled=true; add_child(torch)
 	cam.add_child(gun)
 	gun.position=gun_home
 	# Detailed low-poly first-person firearm: receiver, barrel, slide, grip, sights and muzzle.
@@ -172,6 +176,11 @@ func _ready():
 	var flash_obj=mesh(gun,flash_mesh,Vector3(0,.01,-.59),flash); flash_obj.scale=Vector3(.8,.8,1.9); flash_obj.visible=false
 	gun.set_meta("flash",flash_obj)
 	weapon_parts = [gun.get_child(0), gun.get_child(1), gun.get_child(2), gun.get_child(3), gun.get_child(4), gun.get_child(5), gun.get_child(6), gun.get_child(7)]
+	var rubber=mat("grip_rubber",Color("333a3a"),.05,.86)
+	for j in 4:box(gun,Vector3(0,-.11-j*.033,.085),Vector3(.14,.016,.165),rubber)
+	for side in [-1,1]:
+		box(gun,Vector3(side*.036,.132,-.06),Vector3(.018,.034,.037),rubber)
+	box(gun,Vector3(0,-.105,-.105),Vector3(.045,.025,.19),iron);box(gun,Vector3(0,-.066,-.19),Vector3(.045,.097,.024),iron)
 	gun.add_child(muzzle)
 	muzzle.position=Vector3(0,.01,-.57)
 	muzzle.omni_range=4
@@ -206,6 +215,8 @@ func _ready():
 	shop_btn.add_theme_font_size_override("font_size",24)
 	shop_btn.text="تدارکات"
 	shop_btn.pressed.connect(menu)
+	controls.add_child(pad);pad.mouse_filter=Control.MOUSE_FILTER_IGNORE;pad.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT);pad.offset_left=32;pad.offset_top=-209;pad.offset_right=192;pad.offset_bottom=-49
+	controls.add_child(aim_btn);aim_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);aim_btn.position+=Vector2(-218,-276);aim_btn.size=Vector2(196,62);aim_btn.text="نشانه‌گیری";aim_btn.pressed.connect(toggle_aim)
 	var reload_btn=Button.new();controls.add_child(reload_btn);reload_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT);reload_btn.position+=Vector2(-218,-202);reload_btn.size=Vector2(196,62);reload_btn.text="خشاب‌گذاری";reload_btn.pressed.connect(reload_gun)
 	var fire=Button.new()
 	controls.add_child(fire)
@@ -283,7 +294,7 @@ func menu():
 	move_id=-1
 	look_id=-1
 	walking=Vector2.ZERO
-	stick=Vector2.ZERO
+	stick=Vector2.ZERO;pad.set_axis(stick)
 	overlay.show()
 	for child in overlay.get_children(): overlay.remove_child(child); child.queue_free()
 	var center=CenterContainer.new()
@@ -419,13 +430,26 @@ func _update_blood(dt):
 			if is_instance_valid(b.node): b.node.queue_free()
 			blood_fx.remove_at(i)
 
+func toggle_aim():
+	if not active:return
+	aiming=not aiming;aim_btn.text="نمای سوم‌شخص" if aiming else "نشانه‌گیری"
+	chase.update(self,walking.length(),0.)
+func _input(e):
+	if not active:return
+	if e is InputEventKey and e.keycode==KEY_Q and e.pressed and not e.echo:toggle_aim()
+	if not (e is InputEventScreenTouch or e is InputEventScreenDrag):return
+	var center=pad.get_global_rect().get_center()
+	if e is InputEventScreenTouch and e.pressed and move_id==-1 and e.position.distance_to(center)<=80.:move_id=e.index
+	if e.index!=move_id:return
+	if e is InputEventScreenTouch and not e.pressed:move_id=-1;stick=Vector2.ZERO
+	else:
+		var v=((e.position-center)/58.).limit_length(1.);stick=v.normalized()*maxf(0.,(v.length()-.09)/.91)
+	pad.set_axis(stick);get_viewport().set_input_as_handled()
 func _unhandled_input(e):
 	if not active: return
 	if e is InputEventScreenTouch:
 		if e.pressed:
-			if e.position.x<get_viewport().get_visible_rect().size.x*.45 and move_id==-1:
-				move_id=e.index; anchor=e.position
-			elif look_id==-1: look_id=e.index
+			if look_id==-1: look_id=e.index
 		else:
 			if move_id==e.index: move_id=-1; stick=Vector2.ZERO
 			if look_id==e.index: look_id=-1
@@ -458,7 +482,8 @@ func _process(dt):
 	yaw+=(int(Input.is_key_pressed(KEY_LEFT))-int(Input.is_key_pressed(KEY_RIGHT)))*dt*2.2
 	pitch=clampf(pitch+(int(Input.is_key_pressed(KEY_UP))-int(Input.is_key_pressed(KEY_DOWN)))*dt*1.5,-1.2,1.2)
 	axis=axis.limit_length(1.)
-	walking=walking.move_toward(axis,dt*(11. if axis==Vector2.ZERO else 7.))
+	walking=walking.lerp(axis,1.-exp(-dt*(18. if axis==Vector2.ZERO else 12.)))
+	if walking.length_squared()<.00001:walking=Vector2.ZERO
 	var before_step=player
 	voice_delay-=dt
 	player=district.slide(player,Vector3(walking.x,0,walking.y).rotated(Vector3.UP,yaw)*dt*(.28 if holder!=null else 4.0))
@@ -545,7 +570,7 @@ func _process(dt):
 	rain.position=Vector3(player.x,0,player.z)
 	for l in lamps: l.visible=l.position.distance_squared_to(player)<520
 	_update_blood(dt)
-	gun.rotation.x=sin(clock*18.0)*.012+hit_flash+(0.055 if cd>weapon_delay[slot]*.65 else 0.0)
+	gun.rotation.x=sin(clock*1.9)*.003+hit_flash
 	hit_flash=lerpf(hit_flash,0.0,dt*8.0)
 	var state="منطقهٔ %d    جان: %d    %s\nفشنگ: %d    اعتبار: %d    آلوده‌ها: %d" % [stage,maxi(hp,0),names[slot],ammo,coins,remaining+enemies.size()-corpses.size()]
 	if hiding:state+="    |    مخفی"
