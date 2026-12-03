@@ -43,15 +43,23 @@ func clear(a,b):
 		if not street(p) or lerpf(ya,yb,t)<elevation(p)+.12:return false
 	return true
 func corners(_p):return [Vector3(4,0,-7)]
+var gate_ids=PackedInt32Array()
 func rebuild():
-	graph.clear()
+	if graph.get_point_count()>0:
+		for id in gate_ids:graph.set_point_disabled(id,not gate_open)
+		return
+	var was_open=gate_open
+	gate_open=true
 	for z in range(-63,31):
 		for x in range(-18,19):
 			var p=Vector3(x,0,z);p.y=elevation(p)
 			if not street(p):continue
 			var id=(z+63)*37+x+18;graph.add_point(id,p)
+			if z==-15:gate_ids.append(id)
 			for off in [1,37,36,38]:
 				if graph.has_point(id-off) and p.distance_to(graph.get_point_position(id-off))<1.65 and walk_edge(p,graph.get_point_position(id-off)):graph.connect_points(id,id-off)
+	gate_open=was_open
+	for id in gate_ids:graph.set_point_disabled(id,not gate_open)
 func waypoint(a,b):
 	if valley.forest.wild(a) and valley.forest.wild(b):
 		var dir=Vector3(b.x-a.x,0,b.z-a.z).normalized()
@@ -172,7 +180,7 @@ func build_avenue(wall,iron,glass,lamp):
 	plaque("شهر رودباران   ↑",Vector3(4.9,3.3,-62.8),.012,"ffd6a1")
 func build(game,_asphalt):
 	g=game;valley.prepare(game,_asphalt);cube.size=Vector3.ONE;rebuild()
-	var wall=g.mat("stone",Color("9b998a"));var trim=g.mat("iron",Color("424b47"),.46,.59);var glass=g.mat("panes",Color("304746"),.28,.32);var lamp=g.mat("amber",Color("ffe2aa"),0,.4,1.6);var sky=g.mat("blue",Color("bfd9d7"),0,.4,1.1);var exit=g.mat("exitgreen",Color("72d994"),0,.5,1.3);var wood=g.mat("oak",Color("65594d"));var lime=g.mat("plaster",Color("777f75"));var blade=g.mat("shutter",Color("565c58"));var pool=g.mat("oldwater",Color("426563"),.48,.2)
+	var wall=g.mat("stone",Color("9b998a"));var trim=g.mat("iron",Color("424b47"),.46,.59);var glass=g.mat("panes",Color("304746"),.28,.32);var lamp=g.mat("amber",Color("ffe2aa"),0,.4,1.6);var sky=g.mat("blue",Color("bfd9d7"),0,.4,1.1);var exit=g.mat("exitgreen",Color("72d994"),0,.5,1.3);var wood=g.mat("oak",Color("65594d"));var lime=g.mat("plaster",Color("777f75"));var blade=g.mat("shutter",Color("565c58"));var pool=ShaderMaterial.new();pool.shader=preload("res://fountain.gdshader")
 	var floor_mat=ShaderMaterial.new();floor_mat.shader=preload("res://atrium_floor.gdshader");g.box(g,Vector3(0,-.11,3.4),Vector3(25,.2,37.6),floor_mat)
 	# Service corridor, paired doors, wall protection strip, overhead conduits.
 	for s in [-1,1]:

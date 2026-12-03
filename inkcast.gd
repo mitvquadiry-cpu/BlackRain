@@ -17,6 +17,21 @@ func face(parent,role):
 	var o=MeshInstance3D.new();o.mesh=cache[key];o.material_override=cache[key+"mat"];parent.add_child(o);o.scale=[Vector3(.119,.158,.112),Vector3(.132,.148,.126),Vector3(.21,.22,.196)][role]
 func stroke(p,a,b,r,c):
 	var o=oval(p,"line"+str(c),(a+b)*.5,1,1,1,c);o.scale=Vector3(r,a.distance_to(b)*.5+r*.55,r);o.quaternion=Quaternion(Vector3.UP,(b-a).normalized());return o
+func batch_rigid(root:Node3D,tag:String):
+	# Only merge painted pieces attached to the SAME joint. Portrait UVs and moving joints stay independent.
+	var pieces=[];var branch=0
+	for child in root.get_children():
+		if child is MeshInstance3D:
+			if child.material_override==paint:pieces.append(child)
+		elif child is Node3D:
+			batch_rigid(child,tag+"/"+str(branch));branch+=1
+	if pieces.size()<2:return
+	if not cache.has(tag):
+		var st=SurfaceTool.new()
+		for part in pieces:st.append_from(part.mesh,0,part.transform)
+		cache[tag]=st.commit()
+	var merged=MeshInstance3D.new();merged.mesh=cache[tag];merged.material_override=paint;root.add_child(merged)
+	for part in pieces:part.free()
 func build(body,female):
 	var role=0 if female else 1;var tag=str(role);var cloth="464641" if female else "b4ae97";var skin="aaa992";var dark="303234"
 	var arms=[];var legs=[];var knees=[];var elbows=[];var hands=[]
@@ -40,6 +55,7 @@ func build(body,female):
 		stroke(arm,Vector3.ZERO,Vector3(0,-.26,0),.060,cloth);var el=joint(arm,Vector3(0,-.254,0));elbows.append(el);stroke(el,Vector3.ZERO,Vector3(0,-.232,.013),.039,skin if female else cloth)
 		var hand=joint(el,Vector3(0,-.238,.012));hands.append(hand);oval(hand,"palm",Vector3(0,-.044,0),.034,.065,.024,skin);stroke(hand,Vector3(-s*.023,-.018,.008),Vector3(-s*.038,-.066,.022),.012,skin)
 		var leg=joint(body,Vector3(s*.087,.91,0));legs.append(leg);profile(leg,"denim_thigh",Vector3.ZERO,[[-.451,.055,.062,.006],[-.398,.064,.066,0],[-.23,.072,.077,0],[-.10,.084,.092,0],[.028,.08,.088,0]],dark);var knee=joint(leg,Vector3(0,-.42,0));knees.append(knee);profile(knee,"denim_calf",Vector3.ZERO,[[-.422,.061,.062,0],[-.39,.068,.068,.002],[-.36,.056,.06,0],[-.16,.062,.071,-.009],[-.051,.065,.069,0],[.026,.053,.06,0]],dark);oval(knee,"shoe",Vector3(0,-.43,.041),.069,.061,.127,"302e2c")
+	batch_rigid(body,"rigid/"+tag)
 	return {"arms":arms,"legs":legs,"knees":knees,"elbows":elbows,"hands":hands,"head":head,"roll":.055,"stride":1.,"gait":.94,"hip":0.}
 func observer(p):
 	var ink="252525";var h=joint(p,Vector3(0,1.53,0));face(h,2)
