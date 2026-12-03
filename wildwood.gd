@@ -7,6 +7,8 @@ var tiles={}
 var maps={}
 var trunks={}
 var cells={}
+signal next_slice
+var building=false
 var pending=[]
 var center=Vector2i(999999,999999)
 var relief=FastNoiseLite.new()
@@ -49,6 +51,9 @@ func ground(p):
 	if x+z<=1.:return h[n]+(h[n+1]-h[n])*x+(h[n+N]-h[n])*z
 	return h[n+N+1]+(h[n+N]-h[n+N+1])*(1.-x)+(h[n+1]-h[n+N+1])*(1.-z)
 func stream(p):
+	if building:
+		next_slice.emit()
+		return
 	var k=key(p)
 	if k!=center:
 		center=k;pending.clear()
@@ -78,6 +83,7 @@ func add(kind,mat,p,scale,turn=0.,tilt=0.):
 	if not batch.has(id):batch[id]=[]
 	batch[id].append(Transform3D(Basis(Vector3.UP,turn)*Basis(Vector3.FORWARD,tilt)*Basis.from_scale(scale),p))
 func build(k):
+	building=true
 	var obj=Node3D.new();g.add_child(obj);tiles[k]=obj;var o=origin(k);obj.position=o;batch={};cells[k]=[];rng.seed=hash(k)^913657
 	var h=grid(k);var verts=PackedVector3Array();var norms=PackedVector3Array();var colors=PackedColorArray();verts.resize(N*N);norms.resize(N*N);colors.resize(N*N)
 	var moss=Color("425e49");var crest=Color("899080");var gravel=Color("958771")
@@ -96,7 +102,9 @@ func build(k):
 	if flooded:
 		var sheet=MeshInstance3D.new();sheet.mesh=river_plane;sheet.position=Vector3(24,-.52,24);sheet.material_override=water;obj.add_child(sheet)
 	var birches=groves.get_noise_2d(o.x,o.z)>.04;var count=rng.randi_range(28,50);var landmark=rng.randf()<.22 and absf(o.x+24)>68.
+	await next_slice
 	for j in count:
+		if j>0 and j%12==0:await next_slice
 		var q=Vector3(rng.randf_range(.8,47.2),0,rng.randf_range(.8,47.2));var p=o+q;var ax=absf(p.x);q.y=ground(p)
 		if q.y<-.44 or (ax<32 and p.z>-258 and p.z<36) or (ax<10 and p.z<=-63) or (landmark and Vector2(q.x-24,q.z-24).length()<6):continue
 		var c=cell_at(p)
@@ -117,7 +125,11 @@ func build(k):
 				var f=p+Vector3(cos(t+a)*2,0,sin(t+a)*2);f.y=ground(o+f)+.28;add("leaf","rock",f,Vector3(1.4,1.,1.2),t+a)
 		else:
 			add("box","timber",p+Vector3.UP*1.1,Vector3(.24,2.2,.24));add("box","slate",p+Vector3.UP*2.1,Vector3(1.7,.45,.16),t);add("box","amber",p+Vector3.UP*2.6,Vector3(.23,.33,.23))
+	var groups=0
 	for id in batch:
+		if groups%3==0:await next_slice
+		groups+=1
 		var a=id.split(":");var mm=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=forms[a[0]];mm.instance_count=batch[id].size()
 		for j in mm.instance_count:mm.set_instance_transform(j,batch[id][j])
 		var m=MultiMeshInstance3D.new();m.multimesh=mm;m.material_override=g.mats[a[1]];obj.add_child(m)
+	building=false

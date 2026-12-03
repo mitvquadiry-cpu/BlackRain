@@ -28,15 +28,16 @@ func prepare(game,surface):
 	for pair in [["brick","826455"],["plaster","a7a08c"],["slate","424b50"],["pine","2e5147"],["tip","466453"],["bark","53493d"],["verge","545e4b"],["stripe","ada991"],["paving","797a70"]]:g.mat(pair[0],Color(pair[1]))
 	water=ShaderMaterial.new();water.shader=preload("res://valley_water.gdshader");forest.setup(game,water)
 func stream(p):
-	forest.stream(p)
 	var n=index(p.z)
 	for k in loaded.keys():
 		if k<n-2 or k>n+3 or absf(p.x)>150 or p.z>87:loaded[k].queue_free();loaded.erase(k)
-	if absf(p.x)>150 or p.z>87:return
-	# One street section per frame, nearest first, instead of a whole district on entry.
-	for offset in [0,1,-1,2,-2,3]:
-		var k=n+offset
-		if k>=0 and not loaded.has(k):build(k);break
+	if absf(p.x)<=150 and p.z<=87:
+		for offset in [0,1,-1,2,-2,3]:
+			var k=n+offset
+			if k>=0 and not loaded.has(k):
+				build(k)
+				return # Don't generate forest geometry in this same frame.
+	forest.stream(p)
 func part(p,size,paint,kind="box",angle=0.):
 	var key=kind+":"+paint
 	if not batch.has(key):batch[key]=[]
