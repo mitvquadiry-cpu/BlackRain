@@ -42,6 +42,10 @@ var teeth=preload("res://bite_mark.gd").new()
 var alley_timer=8.
 var sound_bank={}
 var hud_state=""
+var death_time=0.0
+var death_label:Label
+var death_sound:AudioStreamPlayer
+var death_anchor=Vector3.ZERO
 func fa(t:String)->String:
 	for i in 10: t=t.replace(str(i),"۰۱۲۳۴۵۶۷۸۹"[i])
 	return t
@@ -65,6 +69,8 @@ var ambient_player: AudioStreamPlayer
 var ambient_clock:=0.0
 var moan_clock:=4.0
 var enemy_spawn_count=0
+var death_drips:Array=[]
+var death_drip_clock:=0.0
 var weapon_capacity=[15,36,8]
 var weapon_damage=[3,2,8]
 var weapon_delay=[.34,.115,.78]
@@ -120,7 +126,7 @@ func _ready():
 	# Synthesized layers are authored as original in-project ambience: low wind plus sparse positional calls.
 	ambient_player=AudioStreamPlayer.new(); ambient_player.stream=load("res://audio/ambient_wind_rumble.wav"); ambient_player.volume_db=-18; ambient_player.autoplay=true; ambient_player.finished.connect(func(): ambient_player.play()); add_child(ambient_player); ambient_player.play()
 	for i in 8:
-		var a=AudioStreamPlayer3D.new(); a.max_distance=42; a.unit_size=7; a.attenuation_model=AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE; a.volume_db=-6; add_child(a); audio_pool.append(a)
+		var a=AudioStreamPlayer3D.new(); a.max_distance=58; a.unit_size=8; a.attenuation_model=AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE; a.volume_db=-6; add_child(a); audio_pool.append(a)
 	read_save()
 	var world=WorldEnvironment.new()
 	var env=Environment.new()
@@ -159,7 +165,7 @@ func _ready():
 	var ice=mats.blue
 	add_child(cam)
 	cam.fov=70
-	torch.position=Vector3(.23,-.17,-.20); torch.light_color=Color("fff1da"); torch.light_energy=5.3; torch.spot_range=28; torch.spot_angle=29; torch.spot_angle_attenuation=1.5; torch.shadow_enabled=true; add_child(torch)
+	torch.position=Vector3(.23,-.17,-.20); torch.light_color=Color("fff1da"); torch.light_energy=5.3; torch.spot_range=55; torch.spot_angle=55; torch.spot_angle_attenuation=1.5; torch.shadow_enabled=true; add_child(torch)
 	cam.add_child(gun)
 	gun.position=gun_home
 	# Detailed low-poly first-person firearm: receiver, barrel, slide, grip, sights and muzzle.
@@ -201,12 +207,6 @@ func _ready():
 	notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	notice.text="+"
 	notice.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var hint=Label.new()
-	controls.add_child(hint)
-	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	hint.position+=Vector2(24,-53)
-	hint.text="سمت چپ: حرکت     سمت راست: چرخاندن دوربین"
-	hint.add_theme_font_size_override("font_size",22)
 	var shop_btn=Button.new()
 	controls.add_child(shop_btn)
 	shop_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -262,10 +262,20 @@ func persist():
 	cfg.save("user://district.cfg")
 
 func start_wave():
+	if is_instance_valid(death_sound): death_sound.stop(); death_sound.queue_free()
+	death_sound=null
+	if is_instance_valid(death_label): death_label=null
+	gun.visible=true
+	chase.body.visible=true
+	chase.body.rotation=Vector3.ZERO
+	for child in blood_fx:
+		if is_instance_valid(child): child.queue_free()
+	blood_fx.clear()
 	holder=null
 	for e in enemies: e.node.queue_free()
 	enemies.clear(); corpses.clear()
 	remaining=300
+	enemy_spawn_count=0
 	kills=0
 	delay=0
 	hp=100
@@ -304,7 +314,7 @@ func menu():
 	center.add_child(v)
 	var title=Label.new()
 	v.add_child(title)
-	title.text="ممد در شهر زامبی ها ۱   |   منطقهٔ قرنطینه"
+	title.text="تدارکات"
 	title.add_theme_font_size_override("font_size",36)
 	var s=Label.new()
 	v.add_child(s)
@@ -366,7 +376,7 @@ func spawn():
 	e.merge({"node":n,"body":body,"hp":life,"boss":boss,"phase":rng.randf()*6,"stun":0.,"dead":false,"death":0.,"route":0.,"goal":p,"kind":kind,"move_speed":([2.45,1.05,1.55][kind] if kind>=0 else (1.28+minf(stage*.07,.8)) )})
 	if kind>=0 or rng.randf()<.20: play_sound("mutant_growl" if kind>=0 else "zombie_growl",n.global_position)
 	e.merge({"attack":0.,"rest":0.,"bit":false,"limp":rng.randf_range(.18,.49),"weak":rng.randi_range(0,1),"voice":rng.randf_range(0.2,2.2)})
-	enemies.append(e); remaining-=1
+	enemies.append(e); remaining-=1; enemy_spawn_count+=1
 
 func play_sound(key:String, at:Vector3):
 	if not sound_bank.has(key): sound_bank[key]=load("res://audio/"+key+".wav")
@@ -413,14 +423,14 @@ func shoot():
 
 func spawn_blood(origin:Vector3, direction:Vector3):
 	# Tiny capped mesh droplets; intentionally avoids expensive GPUParticles on mobile.
-	for i in 9:
+	for i in 24:
 		var drop=MeshInstance3D.new()
 		var sm=SphereMesh.new(); sm.radial_segments=5; sm.rings=3; sm.radius=.035; sm.height=.07
 		drop.mesh=sm; drop.material_override=mat("blood",Color("6d1018"),0,.72)
 		add_child(drop); drop.global_position=origin
 		var v=direction.normalized()*rng.randf_range(1.0,3.2)+Vector3(rng.randf_range(-1.6,1.6),rng.randf_range(.4,3.4),rng.randf_range(-1.6,1.6))
-		blood_fx.append({"node":drop,"vel":v,"life":rng.randf_range(.45,.9)})
-	while blood_fx.size()>70:
+		blood_fx.append({"node":drop,"vel":v,"life":rng.randf_range(.8,1.45)})
+	while blood_fx.size()>180:
 		var old=blood_fx.pop_front(); old.node.queue_free()
 
 func _update_blood(dt):
@@ -460,7 +470,75 @@ func _unhandled_input(e):
 func reload_gun():
 	if not active or reloading or ammo>=weapon_capacity[slot]:return
 	reloading=true;cd=maxf(cd,1.05);get_tree().create_timer(1.05).timeout.connect(func():ammo=weapon_capacity[slot];reloading=false)
+
+func _begin_death():
+	if dead:return
+	dead=true; active=false; aiming=false; fire_id=-1; move_id=-1; look_id=-1; stick=Vector2.ZERO; death_time=0.0; death_anchor=player
+	controls.hide(); overlay.show()
+	for child in overlay.get_children(): overlay.remove_child(child); child.queue_free()
+	var shade=ColorRect.new(); overlay.add_child(shade); shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); shade.color=Color(0.015,0.005,0.012,0.78)
+	death_label=Label.new(); overlay.add_child(death_label); death_label.text="تو مردی"; death_label.add_theme_font_size_override("font_size",104); death_label.add_theme_color_override("font_color",Color("a40012")); death_label.add_theme_color_override("font_shadow_color",Color("100000")); death_label.add_theme_constant_override("shadow_offset_x",5); death_label.add_theme_constant_override("shadow_offset_y",8); death_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER); death_label.position.y=-100; death_label.pivot_offset=Vector2(220,60); death_label.add_theme_font_override("font",load("res://assets/fa/DejaVuSans.ttf"))
+	death_drips.clear(); death_drip_clock=0.0
+	var button=Button.new(); overlay.add_child(button); button.text="تلاش دوباره"; button.add_theme_font_size_override("font_size",28); button.set_anchors_and_offsets_preset(Control.PRESET_CENTER); button.position=Vector2(-110,95); button.pressed.connect(func(): start_wave(); overlay.hide(); controls.show(); active=true)
+	body_death_pose()
+	death_sound=AudioStreamPlayer.new(); death_sound.stream=load("res://audio/chewing.wav") if ResourceLoader.exists("res://audio/chewing.wav") else load("res://audio/ambient_wind_rumble.wav"); death_sound.volume_db=-7; add_child(death_sound); death_sound.play()
+	# Player controls stay disabled; the dedicated death updater moves nearby enemies.
+	active=false
+	for e in enemies:
+		if not e.dead: e.attack=0.; e.rest=0.
+
+func body_death_pose():
+	chase.body.visible=true
+	chase.body.rotation.x=0.; chase.body.rotation.z=0.0
+	chase.body.position=player-Vector3.UP*1.65
+	chase.body.rotation.y=yaw+PI
+	for joint in chase.legs: joint.rotation.x=0.0
+	spawn_blood(player+Vector3.UP*.8,Vector3.UP)
+
+func _update_death(dt:float):
+	dt=minf(dt,.06); death_time+=dt; clock+=dt
+	# Dramatic pullback from first-person view to the fallen avatar.
+	var wanted=death_anchor+Vector3(0,2.1,5.8)
+	cam.position=cam.position.lerp(wanted,1.-exp(-dt*1.4)); cam.look_at(death_anchor+Vector3.UP*.55,Vector3.UP); cam.fov=lerpf(cam.fov,76.,1.-exp(-dt*1.2))
+	chase.body.rotation.z=lerpf(chase.body.rotation.z,.24,dt*1.4)
+	chase.body.rotation.x=lerpf(chase.body.rotation.x,1.15,dt*1.2)
+	chase.body.position.y=lerpf(chase.body.position.y,death_anchor.y-1.25,dt*1.1)
+	_update_blood(dt)
+	# Blood drips descend from the lettering as the title pulses.
+	if is_instance_valid(death_label):
+		death_drip_clock-=dt
+		if death_drip_clock<=0.0:
+			death_drip_clock=.16
+			var drip=ColorRect.new(); overlay.add_child(drip); drip.color=Color("8e0010"); drip.size=Vector2(rng.randf_range(3,7),rng.randf_range(9,21)); drip.position=death_label.position+Vector2(rng.randf_range(85,350),rng.randf_range(-5,32)); drip.z_index=3; death_drips.append({"node":drip,"life":rng.randf_range(.8,1.5)})
+		for i in range(death_drips.size()-1,-1,-1):
+			var drop=death_drips[i]; drop.life-=dt; drop.node.position.y+=dt*72.; drop.node.modulate.a=clampf(drop.life/.35,0,1)
+			if drop.life<=0: drop.node.queue_free(); death_drips.remove_at(i)
+		var pulse=1.+.035*sin(death_time*3.2); death_label.scale=Vector2.ONE*pulse; death_label.modulate=Color(1.,.55+.22*sin(death_time*4.),.55+.2*sin(death_time*4.),1.)
+	if death_time>1.0 and death_time<1.08:
+		for e in enemies:
+			if not e.dead:e.goal=death_anchor
+	# Do not run combat or damage after death; enemies advance toward the corpse with biting motions.
+	var feeders=[]
+	for e in enemies:
+		if not e.dead: feeders.append(e)
+	feeders.sort_custom(func(a,b): return a.node.position.distance_squared_to(death_anchor)<b.node.position.distance_squared_to(death_anchor))
+	for idx in feeders.size():
+		var e=feeders[idx]
+		if idx>=20: continue
+		var delta=death_anchor-e.node.position; delta.y=0
+		if delta.length()>.72:
+			e.node.position=district.slide(e.node.position,delta.normalized()*dt*e.move_speed*.72)
+			e.node.rotation.y=face_forward(delta)
+		else:
+			e.attack+=dt*2.; e.body.rotation.x=.24+.2*sin(death_time*8.+e.phase)
+			if e.attack>1.4:e.attack=0.; play_sound("bite_snap",e.node.global_position)
+		e.node.position.y=district.elevation(e.node.position)
+	_update_blood(dt)
+
 func _process(dt):
+	if dead:
+		_update_death(dt)
+		return
 	if not active: return
 	dt=minf(.06,dt)
 	clock+=dt
@@ -500,6 +578,8 @@ func _process(dt):
 	target.y=district.elevation(target)
 	for e in enemies:
 		var n=e.node
+		var far_ai=n.position.distance_squared_to(player)>34.*34.
+		if far_ai and Engine.get_process_frames()%3!=0: continue
 		if not e.dead and n.position.distance_to(player)>48: e.route=minf(e.route,.55)
 		if e.dead:
 			e.death+=dt
@@ -538,7 +618,7 @@ func _process(dt):
 				reach=smoothstep(0,.36,e.attack)*(1.-smoothstep(1.04,1.4,e.attack)); bite=smoothstep(.45,.75,e.attack)*(1.-smoothstep(.83,1.1,e.attack))
 				if e.attack>=.4 and e.attack<1.05 and near<.69: holder=n
 				if holder==n and e.attack>=.74 and not e.bit:
-					e.bit=true; hp-=20 if e.boss else 9; pain=.8; teeth.mark(); play_sound("bite_snap",player)
+					e.bit=true; hp-=20 if e.boss else 9; pain=.8; teeth.mark(); spawn_blood(player-cam.global_basis.z*.32+cam.global_basis.x*.48-cam.global_basis.y*.20,-cam.global_basis.z); play_sound("bite_snap",player)
 				if e.attack>=1.05 and holder==n: holder=null
 				if e.attack>=1.4: e.attack=0.; e.rest=1.2
 		elif near>.62 and e.stun<=0:
@@ -576,5 +656,5 @@ func _process(dt):
 	if hiding:state+="    |    مخفی"
 	if state!=hud_state: hud_state=state; hud.text=fa(state)
 	hud.modulate=Color("ff6e68") if pain>.5 else Color("d1e3e9")
-	if hp<=0: dead=true; menu()
+	if hp<=0: _begin_death()
 	elif remaining==0 and enemies.is_empty(): stage+=1; coins+=25; start_wave(); persist(); menu()

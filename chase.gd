@@ -20,9 +20,9 @@ func mount(game):
 		if i==0:
 			arm.add_child(hands);hands.position=arm.to_local(pieces[4].global_position)
 			var casing=CylinderMesh.new();casing.top_radius=.025;casing.bottom_radius=.035;casing.height=.19
-			flashlight.mesh=casing;flashlight.position=Vector3(0,-.14,.03);flashlight.rotation.x=PI/2
+			flashlight.mesh=casing;flashlight.position=Vector3(0,-.10,.015);flashlight.rotation.x=PI/2
 			var fm=StandardMaterial3D.new();fm.albedo_color=Color("34312b");fm.metallic=.55;fm.roughness=.42;flashlight.material_override=fm;arm.add_child(flashlight)
-			hand_light.light_color=Color("fff1da");hand_light.light_energy=2.2;hand_light.spot_range=19;hand_light.spot_angle=32;hand_light.shadow_enabled=false;flashlight.add_child(hand_light)
+			hand_light.position=Vector3(0,0,-.13); hand_light.rotation.x=0; hand_light.light_color=Color("fff1da");hand_light.light_energy=4.0;hand_light.spot_range=48;hand_light.spot_angle=58;hand_light.shadow_enabled=false;flashlight.add_child(hand_light)
 	game.gun.reparent(hands,false);game.gun.scale=Vector3.ONE*.94
 	game.gun.position=Vector3(0,.095,0)
 func update(game,amount,dt):
