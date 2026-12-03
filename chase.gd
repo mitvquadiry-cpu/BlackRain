@@ -5,6 +5,8 @@ var legs=[]
 var hands=Node3D.new()
 var lift=0.
 var stride=0.
+var flashlight=MeshInstance3D.new()
+var hand_light=SpotLight3D.new()
 func mount(game):
 	game.add_child(body);rig.observer(body)
 	# The observer's last ten meshes are paired legs, shoes, arms and gloves.
@@ -15,7 +17,12 @@ func mount(game):
 		var arm=Node3D.new();body.add_child(arm);arm.position.y=1.33
 		for part in pieces.slice(i*5+2,i*5+5):part.reparent(arm,true)
 		arm.rotation.x=-.85;arm.rotation.z=(.27 if i==1 else -.27)
-		if i==0:arm.add_child(hands);hands.position=arm.to_local(pieces[4].global_position)
+		if i==0:
+			arm.add_child(hands);hands.position=arm.to_local(pieces[4].global_position)
+			var casing=CylinderMesh.new();casing.top_radius=.025;casing.bottom_radius=.035;casing.height=.19
+			flashlight.mesh=casing;flashlight.position=Vector3(0,-.14,.03);flashlight.rotation.x=PI/2
+			var fm=StandardMaterial3D.new();fm.albedo_color=Color("34312b");fm.metallic=.55;fm.roughness=.42;flashlight.material_override=fm;arm.add_child(flashlight)
+			hand_light.light_color=Color("fff1da");hand_light.light_energy=2.2;hand_light.spot_range=19;hand_light.spot_angle=32;hand_light.shadow_enabled=false;flashlight.add_child(hand_light)
 	game.gun.reparent(hands,false);game.gun.scale=Vector3.ONE*.94
 	game.gun.position=Vector3(0,.095,0)
 func update(game,amount,dt):

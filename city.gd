@@ -5,7 +5,7 @@ var voice_delay:=0.0
 var rng = RandomNumberGenerator.new()
 var cam = Camera3D.new()
 var chase=preload("res://chase.gd").new()
-var crowd_limit=12
+var crowd_limit=300
 var spawn_gap=.74
 var noise_until=-1.
 var last_seen=Vector3.ZERO
@@ -265,7 +265,7 @@ func start_wave():
 	holder=null
 	for e in enemies: e.node.queue_free()
 	enemies.clear(); corpses.clear()
-	remaining=14+mini(stage*2,30)
+	remaining=300
 	kills=0
 	delay=0
 	hp=100
@@ -470,10 +470,10 @@ func _process(dt):
 		var angle=rng.randf_range(-.65,.65) if rng.randf()<.55 else rng.randf_range(-PI,PI)
 		play_sound("alley_"+str(rng.randi_range(0,1)),player+Vector3.BACK.rotated(Vector3.UP,yaw+angle)*rng.randf_range(8,19))
 	ambient_clock+=dt; moan_clock-=dt
-	if moan_clock<=0.0 and enemies.size()>0:
+	if moan_clock<=0.0:
 		moan_clock=rng.randf_range(7.0,13.0)
-		var source=enemies[rng.randi_range(0,enemies.size()-1)]
-		if not source.dead and source.node.global_position.distance_to(player)<32.0: play_sound("distant_moan_"+str(rng.randi_range(1,3)),source.node.global_position)
+		var bearing=Vector3.BACK.rotated(Vector3.UP,yaw+rng.randf_range(-PI,PI))
+		play_sound("distant_moan_"+str(rng.randi_range(1,3)),player+bearing*rng.randf_range(12.0,32.0))
 	cd-=dt
 	delay-=dt
 	pain-=dt
