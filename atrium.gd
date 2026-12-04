@@ -177,7 +177,7 @@ func build_avenue(wall,iron,glass,lamp):
 			if s<0:block(Vector3(s*16.9,1.37,mid+k*2.7),Vector3(2.24,.14,1.7),wall)
 			else:block(Vector3(s*17.6,1.86,mid+k*2.7),Vector3(.3,1.03,1.35),lamp)
 		plaque("درمانگاه" if s<0 else "مرکز بی‌سیم",Vector3(s*14.5,3,mid+4.14),.013,"ffe5ac");light(Vector3(s*14,2.9,mid),"b1ddb9" if s<0 else "f8bf83",1.6,8.)
-	plaque("شهر رودباران   ↑",Vector3(4.9,3.3,-62.8),.012,"ffd6a1")
+	plaque("خروج   ↑",Vector3(4.9,3.3,-62.8),.012,"ffd6a1")
 func build(game,_asphalt):
 	g=game;valley.prepare(game,_asphalt);cube.size=Vector3.ONE;rebuild()
 	var wall=g.mat("stone",Color("9b998a"));var trim=g.mat("iron",Color("424b47"),.46,.59);var glass=g.mat("panes",Color("304746"),.28,.32);var lamp=g.mat("amber",Color("ffe2aa"),0,.4,1.6);var sky=g.mat("blue",Color("bfd9d7"),0,.4,1.1);var exit=g.mat("exitgreen",Color("72d994"),0,.5,1.3);var wood=g.mat("oak",Color("65594d"));var lime=g.mat("plaster",Color("777f75"));var blade=g.mat("shutter",Color("565c58"));var pool=ShaderMaterial.new();pool.shader=preload("res://fountain.gdshader")

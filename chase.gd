@@ -6,7 +6,7 @@ var hands=Node3D.new()
 var lift=0.
 var stride=0.
 var flashlight=MeshInstance3D.new()
-var hand_light=SpotLight3D.new()
+var left_grip=Node3D.new()
 func mount(game):
 	game.add_child(body);rig.observer(body)
 	# The observer's last ten meshes are paired legs, shoes, arms and gloves.
@@ -19,10 +19,12 @@ func mount(game):
 		arm.rotation.x=-.85;arm.rotation.z=(.27 if i==1 else -.27)
 		if i==0:
 			arm.add_child(hands);hands.position=arm.to_local(pieces[4].global_position)
+		else:
+			arm.add_child(left_grip);left_grip.position=arm.to_local(pieces[9].global_position)
 			var casing=CylinderMesh.new();casing.top_radius=.025;casing.bottom_radius=.035;casing.height=.19
 			flashlight.mesh=casing;flashlight.position=Vector3(0,-.10,.015);flashlight.rotation.x=PI/2
-			var fm=StandardMaterial3D.new();fm.albedo_color=Color("34312b");fm.metallic=.55;fm.roughness=.42;flashlight.material_override=fm;arm.add_child(flashlight)
-			hand_light.position=Vector3(0,0,-.13); hand_light.rotation.x=0; hand_light.light_color=Color("fff1da");hand_light.light_energy=4.0;hand_light.spot_range=48;hand_light.spot_angle=58;hand_light.shadow_enabled=false;flashlight.add_child(hand_light)
+			var fm=StandardMaterial3D.new();fm.albedo_color=Color("34312b");fm.metallic=.55;fm.roughness=.42;flashlight.material_override=fm;left_grip.add_child(flashlight)
+			flashlight.position=Vector3(0,0,-.055)
 	game.gun.reparent(hands,false);game.gun.scale=Vector3.ONE*.94
 	game.gun.position=Vector3(0,.095,0)
 func update(game,amount,dt):
@@ -34,7 +36,6 @@ func update(game,amount,dt):
 	legs[0].rotation.x=swing*.55;legs[1].rotation.x=-legs[0].rotation.x
 	game.cam.rotation=Vector3(game.pitch,game.yaw,0)
 	game.cam.fov=lerpf(game.cam.fov,52. if game.aiming else 70.,1.-exp(-14.*dt))
-	game.torch.rotation=game.cam.rotation;game.torch.position=game.player+game.cam.basis*Vector3(.18,-.14,-.29)
 	var focus=game.player if game.aiming else game.player+Vector3.UP*.18;var offset=game.cam.basis*Vector3(.55,.26,2.85);var end=focus
 	for i in range(1,1 if game.aiming else 21):
 		var p=focus+offset*i/20.;var floor_y=game.district.elevation(p)
@@ -42,6 +43,9 @@ func update(game,amount,dt):
 		end=p
 	game.cam.position=end
 	body.visible=end.distance_to(focus)>.88;game.cam.near=.06
+	left_grip.global_basis=game.cam.global_basis
+	game.torch.global_basis=game.cam.global_basis
+	game.torch.position=(left_grip.global_position+game.cam.basis*Vector3(0,0,-.16)) if body.visible else (game.player+game.cam.basis*Vector3(-.23,-.17,-.35))
 	# Scale the entire model around its grip; sights and flash keep the same proportions.
 	var prop_scale=[Vector3(.28,.43,.31),Vector3(.49,.61,.79),Vector3(.62,.7,1.01)]
 	game.gun.scale=prop_scale[game.slot]

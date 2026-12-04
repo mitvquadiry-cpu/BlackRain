@@ -5,10 +5,8 @@ var dark_lights={}
 var glowing=[]
 var old_far=4000.
 var direct_city=false
-var hint_tick=0.
 var breach_clock=0.
 var gate_lift=0.
-var hint=Label.new()
 const TARGETS=[Vector3(7,0,-24),Vector3(-15,0,-39),Vector3(15,0,-54)]
 const JOBS=["کیف امداد را از اتوبوس سمت راست بردار","کیف امداد را به درمانگاه خیابان ببر","در مرکز بی‌سیم درخواست نجات بفرست"]
 var job=0
@@ -24,7 +22,7 @@ func mission():
 	return fa("مأموریت %d: %s   •   %d متر" % [job+1,JOBS[job],ceili(d)])
 func _ready():
 	direct_city=get_tree().get_meta("valley_start",false)
-	district=preload("res://atrium.gd").new();anatomy=preload("res://inkcast.gd").new();crowd_limit=18;spawn_gap=.65;super();rain.hide();controls.add_child(hint);hint.position=Vector2(26,103);hint.add_theme_font_size_override("font_size",21);hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	district=preload("res://atrium.gd").new();anatomy=preload("res://inkcast.gd").new();crowd_limit=30;spawn_gap=.34;super();rain.hide()
 	var saved=ConfigFile.new()
 	if saved.load("user://avenue.cfg")==OK:job=clampi(int(saved.get_value("route","next",0)),0,TARGETS.size())
 	add_child(marker);marker.text="◆";marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED;marker.modulate=Color("ffce68");marker.pixel_size=.009;locate()
@@ -49,7 +47,7 @@ func set_outside(outside):
 	for m in glowing:m.emission_enabled=not outside
 	district.valley.road.set_shader_parameter("street_glow",0. if outside else 1.)
 func start_wave():
-	super();remaining+=10;breach_clock=0.;gate_lift=0.;district.gate_open=false;district.gate.position.y=0.;district.rebuild()
+	super();remaining+=10*WAVE_MULTIPLIER;breach_clock=0.;gate_lift=0.;district.gate_open=false;district.gate.position.y=0.;district.rebuild()
 	if direct_city:
 		player=Vector3(0,1.65,-74.)
 		if get_tree().get_meta("wood_start",false):
@@ -57,7 +55,7 @@ func start_wave():
 			while not district.street(player):player.x+=.55
 			player.y=district.elevation(player)+1.65
 		last_seen=player;gate_lift=3.6;district.gate_open=true;district.gate.position.y=3.6;district.rebuild();district.valley.stream(player);chase.update(self,0,0)
-		remaining+=60
+		remaining+=60*WAVE_MULTIPLIER
 		for i in 10:spawn()
 		return
 	for i in 12:
@@ -77,27 +75,10 @@ func _process(dt):
 	if active:
 		set_outside(player.z < -15. or player.z>22. or district.valley.forest.wild(player))
 		if player.z< -32. or district.valley.forest.wild(player):district.valley.stream(player)
-		if district.valley.forest.wild(player):
-			crowd_limit=30;spawn_gap=.34;remaining=maxi(remaining,40)
-			for e in enemies.duplicate():
-				if not e.dead and e.node.position.distance_to(player)>52.:enemies.erase(e);e.node.queue_free()
-		else:crowd_limit=22;spawn_gap=.60
 		breach_clock+=dt
 		if player.z< -9. or breach_clock>42. or gate_lift>0.:
 			if gate_lift==0.:play_sound("mutant_growl",district.gate.position)
 			gate_lift=minf(3.6,gate_lift+dt*1.4);district.gate.position.y=gate_lift
 			if not district.gate_open and gate_lift>2.1:district.gate_open=true;district.rebuild()
-		hint_tick-=dt
-		if hint_tick<=0.:
-			hint_tick=.10
-			update_region_hint()
+		if player.z> -63.:mission()
 	super(dt)
-func update_region_hint():
-		hint.text=("خیابان باران" if player.z< -29. else "محوطهٔ اتوبوس‌ها") if player.z< -15. else ("کرکره بالا می‌رود!" if gate_lift>0. and gate_lift<3.6 else ("بالکن بازار" if district.elevation(player)>3.3 else ("پشت پیشخوان پناه بگیر؛ شلیک مخفیگاهت را لو می‌دهد" if player.z>8 and absf(player.x)>3 else "بازار باران   •   پله‌ها در دو سوی آب‌نما")))
-		if player.z>22.:hint.text="حیاط پشتی   •   خروج اضطراری بازار"
-		elif player.z>14.6 and absf(player.x)>3.:hint.text="اتاق نگهبانی" if player.x>0 else "بایگانی بازار"
-		if district.valley.forest.wild(player) and (absf(player.x)>26. or player.z>=36.):
-			hint.text="رودباران   •   "+("گذرگاه رود" if player.y<1.13 else ("خط‌الرأس جنگل" if player.y>11. else "جنگل آزاد"))+"\nبازگشت به جاده: "+fa("%d متر" % roundi(absf(player.x)))
-		elif player.z<= -63.:
-			var section=district.valley.zone(district.valley.index(player.z));hint.text="رودباران   •   "+(["خیابان سینما","محلهٔ مهمانخانه","بازار ساحل","پل رودخانه","جادهٔ کاج‌ها","گردنهٔ مه","جنگل شمالی"][section])+"\nجاده را دنبال کن؛ آلوده‌ها از راه می‌رسند"
-		else:hint.text+="\n"+mission()
