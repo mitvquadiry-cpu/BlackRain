@@ -28,7 +28,7 @@ func setup(game,w):
 		for i in N-1:
 			var n=j*N+i
 			indices.append_array(PackedInt32Array([n,n+1,n+N,n+1,n+N+1,n+N]))
-	terrain.vertex_color_use_as_albedo=true;terrain.roughness=.96
+	terrain.vertex_color_use_as_albedo=true;terrain.roughness=.96;terrain.albedo_texture=preload('res://assets/textures/forest_floor.png');terrain.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var leaf=SphereMesh.new();leaf.radial_segments=8;leaf.rings=3;leaf.radius=.5;leaf.height=1.
 	var tree=preload("res://night_trees.gd")
 	forms={"box":BoxMesh.new(),"cone":tree.needles(),"wood":tree.wood(),"leaf":leaf};forms.box.size=Vector3.ONE
@@ -86,15 +86,16 @@ func build(k):
 	building=true
 	var obj=Node3D.new();g.add_child(obj);tiles[k]=obj;var o=origin(k);obj.position=o;batch={};cells[k]=[];rng.seed=hash(k)^913657
 	var h=grid(k);var verts=PackedVector3Array();var norms=PackedVector3Array();var colors=PackedColorArray();verts.resize(N*N);norms.resize(N*N);colors.resize(N*N)
-	var moss=Color("425e49");var crest=Color("899080");var gravel=Color("958771")
+	var uv=PackedVector2Array();uv.resize(N*N)
+	var moss=Color("c5cfad");var crest=Color("c6c3ae");var gravel=Color("d0b598")
 	for j in N:
 		for i in N:
 			var n=j*N+i;var y=h[n];var x=o.x+i*STEP;var z=o.z+j*STEP
 			var left=h[n-1] if i>0 else sample(x-STEP,z);var right=h[n+1] if i<N-1 else sample(x+STEP,z)
 			var back=h[n-N] if j>0 else sample(x,z-STEP);var front=h[n+N] if j<N-1 else sample(x,z+STEP)
-			verts[n]=Vector3(i*STEP,y,j*STEP);norms[n]=Vector3(left-right,2*STEP,back-front).normalized()
+			uv[n]=Vector2(x,z)*.25;verts[n]=Vector3(i*STEP,y,j*STEP);norms[n]=Vector3(left-right,2*STEP,back-front).normalized()
 			colors[n]=moss.lerp(crest,clampf(.18+y*.033+(1.-norms[n].y)*1.8,0.,1.)).lerp(gravel,1.-smoothstep(-.48,-.20,y))
-	var arrays=[];arrays.resize(Mesh.ARRAY_MAX);arrays[Mesh.ARRAY_VERTEX]=verts;arrays[Mesh.ARRAY_NORMAL]=norms;arrays[Mesh.ARRAY_COLOR]=colors;arrays[Mesh.ARRAY_INDEX]=indices
+	var arrays=[];arrays.resize(Mesh.ARRAY_MAX);arrays[Mesh.ARRAY_VERTEX]=verts;arrays[Mesh.ARRAY_NORMAL]=norms;arrays[Mesh.ARRAY_TEX_UV]=uv;arrays[Mesh.ARRAY_COLOR]=colors;arrays[Mesh.ARRAY_INDEX]=indices
 	var land=ArrayMesh.new();land.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays);var mesh=MeshInstance3D.new();mesh.mesh=land;mesh.material_override=terrain;obj.add_child(mesh)
 	var flooded=false
 	for level in h:
@@ -117,6 +118,10 @@ func build(k):
 		else:
 			for a in 3:add("cone","cedar" if a<2 else "needle",q+Vector3.UP*ht*(.39+.21*a),Vector3(ht*(.51-.09*a),ht*.54,ht*(.51-.09*a)),rot+a)
 		var f=q+Vector3(1.,0,1.);f.y=ground(o+f);add("leaf","fern",f,Vector3(1.6,.73,1.2),rot)
+		if j%3==0:add('leaf','rock',f+Vector3.UP*.06,Vector3(.72,.41,.53),rot)
+		for blade in 4:
+			var v=f+Vector3(cos(rot+blade)*.43,0,sin(rot+blade)*.43);v.y=ground(o+v)+.16
+			add('cone','fern',v,Vector3(.17,.43,.12),rot+blade,.21)
 	if landmark:
 		var p=Vector3(24,ground(o+Vector3(24,0,24)),24);var t=rng.randf()*TAU
 		if rng.randf()<.5:

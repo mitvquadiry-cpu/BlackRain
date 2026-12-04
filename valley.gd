@@ -27,11 +27,15 @@ func prepare(game,surface):
 	shapes={"box":BoxMesh.new(),"fir":fir};shapes.box.size=Vector3.ONE
 	for pair in [["brick","826455"],["plaster","a7a08c"],["slate","424b50"],["pine","2e5147"],["tip","466453"],["bark","53493d"],["verge","545e4b"],["stripe","ada991"],["paving","797a70"]]:g.mat(pair[0],Color(pair[1]))
 	water=ShaderMaterial.new();water.shader=preload("res://valley_water.gdshader");forest.setup(game,water);shapes.fir=forest.forms.cone;shapes.wood=forest.forms.wood
+signal road_slice
+var road_busy=false
 func stream(p):
+	if road_busy:
+		road_slice.emit();return
 	var n=index(p.z)
 	for k in loaded.keys():
 		if k<n-2 or k>n+3 or absf(p.x)>150 or p.z>87:loaded[k].queue_free();loaded.erase(k)
-	if absf(p.x)<=150 and p.z<=87:
+	if absf(p.x)<=62 and p.z<=87:
 		for offset in [0,1,-1,2,-2,3]:
 			var k=n+offset
 			if k>=0 and not loaded.has(k):
@@ -43,6 +47,7 @@ func part(p,size,paint,kind="box",angle=0.):
 	if not batch.has(key):batch[key]=[]
 	batch[key].append(Transform3D(Basis(Vector3.FORWARD,angle)*Basis.from_scale(size),p))
 func build(i):
+	road_busy=true
 	root=Node3D.new();g.add_child(root);loaded[i]=root;root.position.z=-63-i*LENGTH;batch={};rng.seed=80477+i*919
 	var mode=zone(i);var bridge=mode==3
 	part(Vector3(0,-.19,-24),Vector3(14,.36,48),"road")
@@ -55,7 +60,9 @@ func build(i):
 			for j in 12:part(Vector3(s*6.98,.54,-2-j*4),Vector3(.17,1.08,.17),"stone")
 		elif mode<3:
 			part(Vector3(s*8.25,-.025,-24),Vector3(2.5,.14,48),"paving");part(Vector3(s*18,-.08,-24),Vector3(19,.14,6),"road")
-			for j in 2:house(s,-11-j*26,i*4+j+int(s+1))
+			for j in 2:
+				await road_slice
+				house(s,-11-j*26,i*4+j+int(s+1))
 		if mode<3:
 			for j in 8:
 				var x=rng.randf_range(9.8 if mode>=4 else 23.,29.);var z=-rng.randf_range(.3,47.7)
@@ -63,10 +70,14 @@ func build(i):
 				pine(s*x,z,rng.randf_range(5.3,12.))
 		var lx=s*(6.8 if bridge else 9.4);var lz=-12 if s<0 else -36
 		part(Vector3(lx,2.8,lz),Vector3(.13,5.6,.13),"iron");part(Vector3(lx-s*.68,5.57,lz),Vector3(1.5,.12,.16),"iron");part(Vector3(lx-s*1.32,5.46,lz),Vector3(.67,.11,.4),"amber")
+	var groups=0
 	for key in batch:
+		if groups%3==0:await road_slice
+		groups+=1
 		var a=key.split(":");var mm=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=shapes[a[0]];mm.instance_count=batch[key].size()
 		for j in mm.instance_count:mm.set_instance_transform(j,batch[key][j])
 		var obj=MultiMeshInstance3D.new();obj.multimesh=mm;obj.material_override=road if a[1]=="road" else g.mats[a[1]];root.add_child(obj)
+	road_busy=false
 func pine(x,z,h):
 	part(Vector3(x,0,z),Vector3.ONE*h,"bark","wood")
 	for j in 3:

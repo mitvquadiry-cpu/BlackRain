@@ -44,13 +44,17 @@ func clear(a,b):
 	return true
 func corners(_p):return [Vector3(4,0,-7)]
 var gate_ids=PackedInt32Array()
+var graph_row=-63
 func rebuild():
-	if graph.get_point_count()>0:
-		for id in gate_ids:graph.set_point_disabled(id,not gate_open)
-		return
+	for id in gate_ids:graph.set_point_disabled(id,not gate_open)
+	if not g.direct_city:
+		while graph_row<31:build_rows(12)
+func build_rows(count):
+	if graph_row>=31:return
 	var was_open=gate_open
 	gate_open=true
-	for z in range(-63,31):
+	var stop=mini(31,graph_row+count)
+	for z in range(graph_row,stop):
 		for x in range(-18,19):
 			var p=Vector3(x,0,z);p.y=elevation(p)
 			if not street(p):continue
@@ -58,6 +62,7 @@ func rebuild():
 			if z==-15:gate_ids.append(id)
 			for off in [1,37,36,38]:
 				if graph.has_point(id-off) and p.distance_to(graph.get_point_position(id-off))<1.65 and walk_edge(p,graph.get_point_position(id-off)):graph.connect_points(id,id-off)
+	graph_row=stop
 	gate_open=was_open
 	for id in gate_ids:graph.set_point_disabled(id,not gate_open)
 func waypoint(a,b):
@@ -73,6 +78,7 @@ func waypoint(a,b):
 		if a.z<=-63. and b.z<=-63.:return Vector3(0,0,b.z)
 		if a.z<=-63.:return Vector3(0,0,-61.)
 		return waypoint(a,Vector3(0,0,-62.))
+	if graph_row<31:return a
 	var path=graph.get_point_path(graph.get_closest_point(a),graph.get_closest_point(b));var best=a
 	for q in path:
 		if not walk_edge(a,q):break
