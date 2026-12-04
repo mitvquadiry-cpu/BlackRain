@@ -44,8 +44,8 @@ func begin(g):
 	for child in g.overlay.get_children():g.overlay.remove_child(child); child.queue_free()
 	var center=CenterContainer.new(); g.overlay.add_child(center); center.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); center.offset_top=12
 	frame=VBoxContainer.new(); center.add_child(frame); frame.add_theme_constant_override('separation',16); frame.modulate.a=0
-	title=Label.new(); frame.add_child(title); title.text='تو مردی'; title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; title.add_theme_font_size_override('font_size',55); title.add_theme_font_override('font',preload('res://assets/fa/DejaVuSans.ttf')); title.add_theme_color_override('font_color',Color('ea4148')); title.add_theme_constant_override('outline_size',5)
-	retry=Button.new(); frame.add_child(retry); retry.text='تلاش مجدد'; retry.custom_minimum_size=Vector2(180,54); retry.disabled=true; retry.pressed.connect(func():g.start_wave(); g.overlay.hide(); g.controls.show(); g.active=true)
+	title=Label.new(); frame.add_child(title); title.text='تو مردی'; title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; title.add_theme_font_size_override('font_size',148); title.add_theme_font_override('font',preload('res://assets/fa/DejaVuSans.ttf')); title.add_theme_color_override('font_color',Color('ea4148')); title.add_theme_constant_override('outline_size',5)
+	retry=Button.new(); frame.add_child(retry); retry.text='تلاش مجدد'; retry.custom_minimum_size=Vector2(180,54); retry.size_flags_horizontal=Control.SIZE_SHRINK_CENTER; retry.disabled=true; retry.pressed.connect(func():g.start_wave(); g.overlay.hide(); g.controls.show(); g.active=true)
 
 func update(g,dt):
 	elapsed+=dt
@@ -68,7 +68,7 @@ func update(g,dt):
 	if elapsed<2.5:return
 	drip_time-=dt
 	if drip_time<=0:
-		drip_time=.36; var d=ColorRect.new(); title.add_child(d); d.mouse_filter=Control.MOUSE_FILTER_IGNORE; d.color=Color('a51a27'); d.size=Vector2(3,7); d.position=Vector2(title.size.x*.5+g.rng.randf_range(-43,43),title.size.y*.69)
+		drip_time=.36; var d=ColorRect.new(); title.add_child(d); d.mouse_filter=Control.MOUSE_FILTER_IGNORE; d.color=Color('a51a27'); d.size=Vector2(3,7); d.position=Vector2(title.size.x*g.rng.randf_range(.28,.72),title.size.y*.69)
 		var tw=d.create_tween(); tw.set_parallel(true); tw.tween_property(d,'position:y',title.size.y+11,.65); tw.tween_property(d,'modulate:a',0.,.65); tw.chain().tween_callback(d.queue_free)
 
 func reset(g):

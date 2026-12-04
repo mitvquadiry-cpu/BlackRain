@@ -161,7 +161,7 @@ func _ready():
 	var ice=mats.blue
 	add_child(cam)
 	cam.fov=70
-	torch.position=Vector3(.23,-.17,-.20); torch.light_color=Color("fff1da"); torch.light_energy=5.3; torch.spot_range=27; torch.spot_angle=24; torch.spot_angle_attenuation=1.5; torch.shadow_enabled=true; add_child(torch)
+	torch.position=Vector3(.23,-.17,-.20); torch.light_color=Color("fff1da"); torch.light_energy=5.3; torch.spot_range=38; torch.spot_angle=38; torch.spot_angle_attenuation=1.5; torch.shadow_enabled=true; add_child(torch)
 	cam.add_child(gun)
 	gun.position=gun_home
 	# Detailed low-poly first-person firearm: receiver, barrel, slide, grip, sights and muzzle.
@@ -287,8 +287,8 @@ func option(v,title,action,disabled=false):
 	var b=Button.new()
 	v.add_child(b)
 	b.text=title
-	b.custom_minimum_size=Vector2(480,60)
-	b.add_theme_font_size_override("font_size",24)
+	b.custom_minimum_size=Vector2(580,72)
+	b.add_theme_font_size_override("font_size",36)
 	b.disabled=disabled
 	b.pressed.connect(action)
 
@@ -310,9 +310,10 @@ func menu():
 	var title=Label.new()
 	v.add_child(title)
 	title.text="تدارکات"
-	title.add_theme_font_size_override("font_size",36)
+	title.add_theme_font_size_override("font_size",56)
 	var s=Label.new()
 	v.add_child(s)
+	s.add_theme_font_size_override("font_size",30)
 	s.text=fa("منطقهٔ %d   |   اعتبار: %d   |   فشنگ: %d" % [stage,coins,ammo])
 	option(v,"تلاش دوباره" if dead else "ورود به منطقه",func():
 		if dead: start_wave()
