@@ -29,10 +29,12 @@ func begin(g):
 		if candidate.distance_squared_to(focus)>end.distance_squared_to(focus):end=candidate
 		if candidate.distance_to(focus)>5.:break
 	g.chase.body.visible=true; g.chase.body.position=anchor; g.chase.body.rotation=Vector3(0,g.yaw+PI,0)
-	g.gun.hide(); g.torch.hide(); g.cam.make_current()
+	var power_cut=g.get("blackout")==true
+	g.gun.hide(); g.torch.visible=power_cut; g.cam.make_current()
 	for joint in g.chase.legs:joint.rotation.x=0.
 	pool=MeshInstance3D.new(); var disk=CylinderMesh.new(); disk.top_radius=.85; disk.bottom_radius=.85; disk.height=.009; pool.mesh=disk; pool.material_override=g.mat('death_pool',Color('671019'),0,.65); g.add_child(pool); pool.position=anchor+Vector3.UP*.026
-	fill=OmniLight3D.new(); g.add_child(fill); fill.position=anchor+Vector3.UP*2.3; fill.omni_range=6.; fill.light_color=Color('e6c6b7'); fill.light_energy=1.2
+	if not power_cut:
+		fill=OmniLight3D.new(); g.add_child(fill); fill.position=anchor+Vector3.UP*2.3; fill.omni_range=6.; fill.light_color=Color('e6c6b7'); fill.light_energy=1.2
 	g.spawn_blood(anchor+Vector3.UP*.8,Vector3.UP)
 	diners.clear()
 	for e in g.enemies:

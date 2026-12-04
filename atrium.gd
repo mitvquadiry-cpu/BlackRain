@@ -44,6 +44,7 @@ func clear(a,b):
 	return true
 func corners(_p):return [Vector3(4,0,-7)]
 var gate_ids=PackedInt32Array()
+var pool=ShaderMaterial.new()
 var graph_row=-63
 func rebuild():
 	for id in gate_ids:graph.set_point_disabled(id,not gate_open)
@@ -186,7 +187,7 @@ func build_avenue(wall,iron,glass,lamp):
 	plaque("خروج   ↑",Vector3(4.9,3.3,-62.8),.012,"ffd6a1")
 func build(game,_asphalt):
 	g=game;valley.prepare(game,_asphalt);cube.size=Vector3.ONE;rebuild()
-	var wall=g.mat("stone",Color("9b998a"));var trim=g.mat("iron",Color("424b47"),.46,.59);var glass=g.mat("panes",Color("304746"),.28,.32);var lamp=g.mat("amber",Color("ffe2aa"),0,.4,1.6);var sky=g.mat("blue",Color("bfd9d7"),0,.4,1.1);var exit=g.mat("exitgreen",Color("72d994"),0,.5,1.3);var wood=g.mat("oak",Color("65594d"));var lime=g.mat("plaster",Color("777f75"));var blade=g.mat("shutter",Color("565c58"));var pool=ShaderMaterial.new();pool.shader=preload("res://fountain.gdshader")
+	var wall=g.mat("stone",Color("9b998a"));var trim=g.mat("iron",Color("424b47"),.46,.59);var glass=g.mat("panes",Color("304746"),.28,.32);var lamp=g.mat("amber",Color("ffe2aa"),0,.4,1.6);var sky=g.mat("blue",Color("bfd9d7"),0,.4,1.1);var exit=g.mat("exitgreen",Color("72d994"),0,.5,1.3);var wood=g.mat("oak",Color("65594d"));var lime=g.mat("plaster",Color("777f75"));var blade=g.mat("shutter",Color("565c58"));pool.shader=preload("res://fountain.gdshader")
 	var floor_mat=ShaderMaterial.new();floor_mat.shader=preload("res://atrium_floor.gdshader");g.box(g,Vector3(0,-.11,3.4),Vector3(25,.2,37.6),floor_mat)
 	# Service corridor, paired doors, wall protection strip, overhead conduits.
 	for s in [-1,1]:
