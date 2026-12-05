@@ -31,6 +31,8 @@ var anchor = Vector2.ZERO
 var move_id = -1
 var look_id = -1
 var fire_id = -1
+var fire_button:Button
+var mouse_fire=false
 var stage = 1
 var coins = 0
 var ammo = 48
@@ -40,7 +42,7 @@ var tiers = [1,0,0]
 var names = ["ولت؛ سلاح کمری","اکو؛ رگبار","هالو؛ سلاح سنگین"]
 var teeth=preload("res://bite_mark.gd").new()
 var alley_timer=8.
-var sound_bank={}
+var sound_bank={"shot_sidearm":preload("res://audio/shot_sidearm.wav"),"shot_burst":preload("res://audio/shot_burst.wav"),"shot_heavy":preload("res://audio/shot_heavy.wav")}
 var hud_state=""
 var death_scene=preload("res://death_sequence.gd").new()
 const WAVE_MULTIPLIER=10
@@ -49,7 +51,7 @@ func fa(t:String)->String:
 	return t
 var remaining = 0
 var kills = 0
-var cd = 0.0
+var next_shot_ms:int=0
 var delay = 0.0
 var pain = 0.0
 var clock = 0.0
@@ -221,8 +223,10 @@ func _ready():
 	fire.size=Vector2(196,104)
 	fire.add_theme_font_size_override("font_size",28)
 	fire.text="شلیک"
-	fire.button_down.connect(func(): fire_id=10)
-	fire.button_up.connect(func(): fire_id=-1)
+	fire_button=fire
+	fire.focus_mode=Control.FOCUS_NONE
+	fire.button_down.connect(func(): mouse_fire=true;try_shoot())
+	fire.button_up.connect(func(): mouse_fire=false)
 	ui.add_child(overlay)
 	overlay.color=Color(.025,.045,.065,.92)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -295,7 +299,7 @@ func option(v,title,action,disabled=false):
 func menu():
 	active=false
 	controls.hide()
-	fire_id=-1
+	mouse_fire=false;fire_id=-1
 	move_id=-1
 	look_id=-1
 	walking=Vector2.ZERO
@@ -382,10 +386,13 @@ func play_sound(key:String, at:Vector3):
 		if not a.playing:
 			a.stream=stream; a.global_position=at; a.play(); return
 
+func try_shoot():
+	if active and not dead and not reloading and Time.get_ticks_msec()>=next_shot_ms:shoot()
+
 func shoot():
 	noise_until=clock+4.
 	var melee=ammo<=0
-	cd=1.0 if melee else weapon_delay[slot]
+	next_shot_ms=Time.get_ticks_msec()+roundi(1000.*(1.0 if melee else weapon_delay[slot]))
 	if not melee: ammo-=1
 	if not melee: play_sound(["shot_sidearm","shot_burst","shot_heavy"][slot],cam.global_position)
 	muzzle.light_energy=0 if melee else 2.4
@@ -397,14 +404,14 @@ func shoot():
 	var best_d=1000.
 	var headshot=false
 	for e in enemies:
-		if e.dead or not district.clear(player,e.node.position): continue
+		if e.dead: continue
 		for head in [true,false]:
 			var pos=e.node.position+Vector3.UP*(1.65 if head else 1.23)*e.node.scale.y
 			var offset=pos-cam.global_position
 			var forward=-cam.global_basis.z
 			var dist=offset.dot(forward)
 			var radius=(.15 if head else .32)*e.node.scale.x
-			if dist>0 and dist<best_d and (not melee or player.distance_to(pos)<2.2) and (offset-forward*dist).length()<radius:
+			if dist>0 and dist<best_d and (not melee or player.distance_to(pos)<2.2) and (offset-forward*dist).length()<radius and district.clear(player,e.node.position):
 				best=e; best_d=dist; headshot=head
 	if best!=null:
 		best.hp-=(2 if melee else (weapon_damage[slot]+tiers[slot]-1))*(2 if headshot else 1)
@@ -443,6 +450,14 @@ func toggle_aim():
 func _input(e):
 	if not active:return
 	if e is InputEventKey and e.keycode==KEY_Q and e.pressed and not e.echo:toggle_aim()
+	if e is InputEventKey and e.keycode==KEY_SPACE and e.pressed and not e.echo:try_shoot()
+	if e is InputEventScreenTouch:
+		if e.pressed and not e.canceled and fire_id==-1 and fire_button.get_global_rect().has_point(e.position):
+			fire_id=e.index;try_shoot();get_viewport().set_input_as_handled();return
+		if e.index==fire_id and (not e.pressed or e.canceled):
+			fire_id=-1;get_viewport().set_input_as_handled();return
+	if e is InputEventScreenDrag and e.index==fire_id:
+		get_viewport().set_input_as_handled();return
 	if not (e is InputEventScreenTouch or e is InputEventScreenDrag):return
 	var center=pad.get_global_rect().get_center()
 	if e is InputEventScreenTouch and e.pressed and move_id==-1 and e.position.distance_to(center)<=80.:move_id=e.index
@@ -465,11 +480,11 @@ func _unhandled_input(e):
 
 func reload_gun():
 	if not active or reloading or ammo>=weapon_capacity[slot]:return
-	reloading=true;cd=maxf(cd,1.05);get_tree().create_timer(1.05).timeout.connect(func():ammo=weapon_capacity[slot];reloading=false)
+	reloading=true;get_tree().create_timer(1.05).timeout.connect(func():ammo=weapon_capacity[slot];reloading=false)
 
 func _begin_death():
 	if dead:return
-	dead=true; active=false; aiming=false; fire_id=-1; move_id=-1; look_id=-1; holder=null
+	dead=true; active=false; aiming=false; mouse_fire=false; fire_id=-1; move_id=-1; look_id=-1; holder=null
 	death_scene.begin(self)
 
 
@@ -490,7 +505,6 @@ func _process(dt):
 		moan_clock=rng.randf_range(7.0,13.0)
 		var bearing=Vector3.BACK.rotated(Vector3.UP,yaw+rng.randf_range(-PI,PI))
 		play_sound("distant_moan_"+str(rng.randi_range(1,3)),player+bearing*rng.randf_range(12.0,32.0))
-	cd-=dt
 	delay-=dt
 	pain-=dt
 	if Input.is_key_pressed(KEY_R):reload_gun()
@@ -511,7 +525,7 @@ func _process(dt):
 	muzzle.light_energy=maxf(0,muzzle.light_energy-dt*23)
 	if muzzle.light_energy<=0: gun.get_meta("flash").visible=false
 	if delay<=0 and remaining>0 and enemies.size()<crowd_limit: spawn(); delay=spawn_gap
-	if cd<=0 and (fire_id!=-1 or Input.is_key_pressed(KEY_SPACE)): shoot()
+	if fire_id!=-1 or mouse_fire or Input.is_key_pressed(KEY_SPACE):try_shoot()
 	var target=last_seen if hiding else player
 	target.y=district.elevation(target)
 	for e in enemies:
