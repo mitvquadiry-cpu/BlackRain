@@ -49,7 +49,7 @@ func begin(g):
 	diners.sort_custom(func(a,b):return a.node.position.distance_squared_to(anchor)<b.node.position.distance_squared_to(anchor))
 	diners=diners.slice(0,5)
 	chewing=AudioStreamPlayer3D.new(); chewing.stream=preload('res://audio/chewing.wav'); g.add_child(chewing); chewing.position=anchor; chewing.unit_size=6.; chewing.max_distance=20.; chewing.volume_db=-1.
-	scream=AudioStreamPlayer.new(); scream.stream=preload('res://audio/death_scream_synthetic.wav'); scream.volume_db=3.; g.add_child(scream); scream.play()
+	scream=AudioStreamPlayer.new(); scream.stream=preload('res://audio/death_scream_synthetic.res'); scream.volume_db=3.; g.add_child(scream); scream.play()
 	g.controls.hide(); g.overlay.show(); g.overlay.color=Color.TRANSPARENT
 	for child in g.overlay.get_children():g.overlay.remove_child(child); child.queue_free()
 	var center=CenterContainer.new(); g.overlay.add_child(center); center.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); center.offset_top=12
