@@ -30,10 +30,11 @@ func mount(game):
 func update(game,amount,dt):
 	var heading=game.yaw+PI
 	body.rotation.y=heading if dt==0 else lerp_angle(body.rotation.y,heading,1.-exp(-16.*dt))
-	stride=fmod(stride+amount*dt*10.,TAU);var swing=sin(stride)*amount
+	stride=fmod(stride+amount*dt*11.,TAU);var swing=sin(stride)*smoothstep(.04,.28,amount)
 	lift=0. if dt==0 else lerpf(lift,(1.-cos(stride*2.))*.018*amount,1.-exp(-16.*dt))
 	body.position=game.player-Vector3.UP*(1.65-lift);body.rotation.z=.027*swing
-	legs[0].rotation.x=swing*.55;legs[1].rotation.x=-legs[0].rotation.x
+	legs[0].rotation.x=swing*.62;legs[1].rotation.x=-legs[0].rotation.x
+	if legs.size()>1: legs[0].rotation.z=.018*swing; legs[1].rotation.z=-legs[0].rotation.z
 	game.cam.rotation=Vector3(game.pitch,game.yaw,0)
 	game.cam.fov=lerpf(game.cam.fov,52. if game.aiming else 70.,1.-exp(-14.*dt))
 	var focus=game.player if game.aiming else game.player+Vector3.UP*.18;var offset=game.cam.basis*Vector3(.55,.26,2.85);var end=focus
