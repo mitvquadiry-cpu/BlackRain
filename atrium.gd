@@ -48,8 +48,6 @@ var pool=ShaderMaterial.new()
 var graph_row=-63
 func rebuild():
 	for id in gate_ids:graph.set_point_disabled(id,not gate_open)
-	if not g.direct_city:
-		while graph_row<31:build_rows(12)
 func build_rows(count):
 	if graph_row>=31:return
 	var was_open=gate_open

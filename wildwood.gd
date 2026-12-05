@@ -28,7 +28,7 @@ func setup(game,w):
 		for i in N-1:
 			var n=j*N+i
 			indices.append_array(PackedInt32Array([n,n+1,n+N,n+1,n+N+1,n+N]))
-	terrain.vertex_color_use_as_albedo=true;terrain.roughness=.96;terrain.albedo_texture=preload('res://assets/textures/forest_floor.png');terrain.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	terrain.vertex_color_use_as_albedo=true;terrain.roughness=.96;terrain.albedo_texture=preload('res://assets/textures/forest_floor.res');terrain.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var leaf=SphereMesh.new();leaf.radial_segments=8;leaf.rings=3;leaf.radius=.5;leaf.height=1.
 	var tree=preload("res://night_trees.gd")
 	forms={"box":BoxMesh.new(),"cone":tree.needles(),"wood":tree.wood(),"leaf":leaf};forms.box.size=Vector3.ONE

@@ -39,7 +39,9 @@ func _ready():
 	for m in mats.values():
 		if m is StandardMaterial3D and m.emission_enabled:glowing.append(m)
 	for label in find_children("*","Label3D",true,false):label.shaded=true
-	set_outside(player.z < -15. or player.z>22. or district.valley.forest.wild(player))
+	set_outside(outdoors(player))
+func outdoors(p):
+	return p.z < district.gate.position.z or p.z>22. or district.valley.forest.wild(p)
 func set_outside(outside):
 	if blackout==outside:return
 	blackout=outside;cam.environment=night_env if outside else null;cam.far=46. if outside else old_far
@@ -63,7 +65,7 @@ func start_wave():
 		super.spawn();var e=enemies.back();e.at_gate=true;e.node.position=Vector3((i%4-1.5)*1.15,0,-16.5-floori(i/4)*1.43);e.node.rotation.y=.1*sin(i*3.)
 func spawn():
 	super();var e=enemies.back()
-	if district.valley.forest.wild(player):place_outdoor(e)
+	if outdoors(player):place_outdoor(e)
 	if not district.gate_open and not district.valley.forest.wild(e.node.position) and e.node.position.z< -14.4:e.node.position=Vector3(4.6,0,-9.)
 func place_outdoor(e):
 	for i in 20:
@@ -73,13 +75,12 @@ func place_outdoor(e):
 		if q.y<-.48 or not district.street(q) or not district.clear(player,q):continue
 		e.node.position=q;e.route=0.;e.at_gate=false;return
 func _process(dt):
-	if direct_city:district.build_rows(2)
-	if active and district.valley.forest.wild(player) and Engine.get_process_frames()%12==0:
+	district.build_rows(2)
+	if active and outdoors(player) and Engine.get_process_frames()%12==0:
 		for e in enemies:
-			if not e.dead and e.node.position.distance_squared_to(player)>52.*52.:
+			if not e.dead and (not outdoors(e.node.position) or e.node.position.distance_squared_to(player)>52.*52.):
 				place_outdoor(e);break
 	if active:
-		if not blackout:set_outside(player.z < district.gate.position.z or player.z>22. or district.valley.forest.wild(player))
 		if player.z< -32. or district.valley.forest.wild(player):district.valley.stream(player)
 		breach_clock+=dt
 		if player.z< -9. or breach_clock>42. or gate_lift>0.:
@@ -88,3 +89,4 @@ func _process(dt):
 			if not district.gate_open and gate_lift>2.1:district.gate_open=true;district.rebuild()
 		if player.z> -63.:mission()
 	super(dt)
+	if active and not blackout:set_outside(outdoors(player))
